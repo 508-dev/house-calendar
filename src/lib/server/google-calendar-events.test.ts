@@ -6,6 +6,7 @@ import {
   calendarEventInput,
   insertGoogleEvent,
   makeGoogleEvent,
+  resolveCalendarEventInput,
 } from "./google-calendar-events";
 import {
   makeGoogleAuthorization,
@@ -56,6 +57,43 @@ END:VCALENDAR`,
     );
     expect(imported.startDate).toBe(allDay.startDate);
     expect(imported.endDate).toBe(allDay.checkoutDate);
+  }
+});
+
+test("constructs structured stay titles from the target house parser", () => {
+  const { startDate, checkoutDate } = allDay;
+  const sameRoom = {
+    startDate,
+    checkoutDate,
+    stay: {
+      guestName: "Guest (nickname)",
+      target: { kind: "room", roomId: "guest-room" },
+    },
+  };
+  const tokyo = resolveCalendarEventInput(sameRoom, standard);
+  expect(tokyo.structured).toBe(true);
+  expect(tokyo.input.data?.title).toBe("Guest nickname stays (Guest room)");
+  expect(resolveCalendarEventInput(sameRoom, checkout).input.success).toBe(
+    false,
+  );
+  expect(
+    resolveCalendarEventInput({ ...sameRoom, title: "Override" }, standard)
+      .input.success,
+  ).toBe(false);
+
+  for (const kind of ["house", "unassigned"] as const) {
+    const event = resolveCalendarEventInput(
+      {
+        ...sameRoom,
+        stay: { guestName: "", target: { kind } },
+      },
+      checkout,
+    );
+    expect(event.input.success).toBe(true);
+    if (!event.input.success) throw new Error("Structured stay did not parse.");
+    expect(makeGoogleEvent(checkout, key, event.input.data).end).toEqual({
+      date: "2026-12-07",
+    });
   }
 });
 

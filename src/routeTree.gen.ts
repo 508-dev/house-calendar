@@ -23,6 +23,9 @@ import { Route as SiteIdViewerAccessRouteImport } from './routes/$siteId/viewer-
 import { Route as AdminSetupSubmitRouteImport } from './routes/admin/setup/submit'
 import { Route as AdminLoginSubmitRouteImport } from './routes/admin/login/submit'
 import { Route as AdminGoogleCalendarCallbackRouteImport } from './routes/admin/google-calendar/callback'
+import { Route as AdminAccountsProfileRouteImport } from './routes/admin/accounts/profile'
+import { Route as AdminAccountsManageRouteImport } from './routes/admin/accounts/manage'
+import { Route as AdminAccountsInviteRouteImport } from './routes/admin/accounts/invite'
 import { Route as AdminSiteIdSyncRouteImport } from './routes/admin/$siteId/sync'
 import { Route as AdminSiteIdPasswordRouteImport } from './routes/admin/$siteId/password'
 import { Route as AdminSiteIdGoogleCalendarRouteImport } from './routes/admin/$siteId/google-calendar'
@@ -99,6 +102,21 @@ const AdminGoogleCalendarCallbackRoute =
     path: '/google-calendar/callback',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminAccountsProfileRoute = AdminAccountsProfileRouteImport.update({
+  id: '/accounts/profile',
+  path: '/accounts/profile',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountsManageRoute = AdminAccountsManageRouteImport.update({
+  id: '/accounts/manage',
+  path: '/accounts/manage',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountsInviteRoute = AdminAccountsInviteRouteImport.update({
+  id: '/accounts/invite',
+  path: '/accounts/invite',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSiteIdSyncRoute = AdminSiteIdSyncRouteImport.update({
   id: '/sync',
   path: '/sync',
@@ -136,6 +154,9 @@ export interface FileRoutesByFullPath {
   '/admin/$siteId/google-calendar': typeof AdminSiteIdGoogleCalendarRoute
   '/admin/$siteId/password': typeof AdminSiteIdPasswordRoute
   '/admin/$siteId/sync': typeof AdminSiteIdSyncRoute
+  '/admin/accounts/invite': typeof AdminAccountsInviteRoute
+  '/admin/accounts/manage': typeof AdminAccountsManageRoute
+  '/admin/accounts/profile': typeof AdminAccountsProfileRoute
   '/admin/google-calendar/callback': typeof AdminGoogleCalendarCallbackRoute
   '/admin/login/submit': typeof AdminLoginSubmitRoute
   '/admin/setup/submit': typeof AdminSetupSubmitRoute
@@ -155,6 +176,9 @@ export interface FileRoutesByTo {
   '/admin/$siteId/google-calendar': typeof AdminSiteIdGoogleCalendarRoute
   '/admin/$siteId/password': typeof AdminSiteIdPasswordRoute
   '/admin/$siteId/sync': typeof AdminSiteIdSyncRoute
+  '/admin/accounts/invite': typeof AdminAccountsInviteRoute
+  '/admin/accounts/manage': typeof AdminAccountsManageRoute
+  '/admin/accounts/profile': typeof AdminAccountsProfileRoute
   '/admin/google-calendar/callback': typeof AdminGoogleCalendarCallbackRoute
   '/admin/login/submit': typeof AdminLoginSubmitRoute
   '/admin/setup/submit': typeof AdminSetupSubmitRoute
@@ -176,6 +200,9 @@ export interface FileRoutesById {
   '/admin/$siteId/google-calendar': typeof AdminSiteIdGoogleCalendarRoute
   '/admin/$siteId/password': typeof AdminSiteIdPasswordRoute
   '/admin/$siteId/sync': typeof AdminSiteIdSyncRoute
+  '/admin/accounts/invite': typeof AdminAccountsInviteRoute
+  '/admin/accounts/manage': typeof AdminAccountsManageRoute
+  '/admin/accounts/profile': typeof AdminAccountsProfileRoute
   '/admin/google-calendar/callback': typeof AdminGoogleCalendarCallbackRoute
   '/admin/login/submit': typeof AdminLoginSubmitRoute
   '/admin/setup/submit': typeof AdminSetupSubmitRoute
@@ -198,6 +225,9 @@ export interface FileRouteTypes {
     | '/admin/$siteId/google-calendar'
     | '/admin/$siteId/password'
     | '/admin/$siteId/sync'
+    | '/admin/accounts/invite'
+    | '/admin/accounts/manage'
+    | '/admin/accounts/profile'
     | '/admin/google-calendar/callback'
     | '/admin/login/submit'
     | '/admin/setup/submit'
@@ -217,6 +247,9 @@ export interface FileRouteTypes {
     | '/admin/$siteId/google-calendar'
     | '/admin/$siteId/password'
     | '/admin/$siteId/sync'
+    | '/admin/accounts/invite'
+    | '/admin/accounts/manage'
+    | '/admin/accounts/profile'
     | '/admin/google-calendar/callback'
     | '/admin/login/submit'
     | '/admin/setup/submit'
@@ -237,6 +270,9 @@ export interface FileRouteTypes {
     | '/admin/$siteId/google-calendar'
     | '/admin/$siteId/password'
     | '/admin/$siteId/sync'
+    | '/admin/accounts/invite'
+    | '/admin/accounts/manage'
+    | '/admin/accounts/profile'
     | '/admin/google-calendar/callback'
     | '/admin/login/submit'
     | '/admin/setup/submit'
@@ -352,6 +388,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminGoogleCalendarCallbackRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/accounts/profile': {
+      id: '/admin/accounts/profile'
+      path: '/accounts/profile'
+      fullPath: '/admin/accounts/profile'
+      preLoaderRoute: typeof AdminAccountsProfileRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/accounts/manage': {
+      id: '/admin/accounts/manage'
+      path: '/accounts/manage'
+      fullPath: '/admin/accounts/manage'
+      preLoaderRoute: typeof AdminAccountsManageRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/accounts/invite': {
+      id: '/admin/accounts/invite'
+      path: '/accounts/invite'
+      fullPath: '/admin/accounts/invite'
+      preLoaderRoute: typeof AdminAccountsInviteRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/$siteId/sync': {
       id: '/admin/$siteId/sync'
       path: '/sync'
@@ -440,6 +497,9 @@ interface AdminRouteChildren {
   AdminLogoutRoute: typeof AdminLogoutRoute
   AdminSetupRoute: typeof AdminSetupRouteWithChildren
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminAccountsInviteRoute: typeof AdminAccountsInviteRoute
+  AdminAccountsManageRoute: typeof AdminAccountsManageRoute
+  AdminAccountsProfileRoute: typeof AdminAccountsProfileRoute
   AdminGoogleCalendarCallbackRoute: typeof AdminGoogleCalendarCallbackRoute
 }
 
@@ -449,6 +509,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminLogoutRoute: AdminLogoutRoute,
   AdminSetupRoute: AdminSetupRouteWithChildren,
   AdminIndexRoute: AdminIndexRoute,
+  AdminAccountsInviteRoute: AdminAccountsInviteRoute,
+  AdminAccountsManageRoute: AdminAccountsManageRoute,
+  AdminAccountsProfileRoute: AdminAccountsProfileRoute,
   AdminGoogleCalendarCallbackRoute: AdminGoogleCalendarCallbackRoute,
 }
 

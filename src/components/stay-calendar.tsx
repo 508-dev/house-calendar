@@ -214,7 +214,7 @@ export function StayAccommodation({
   data,
   range,
 }: {
-  rooms: HouseConfig["rooms"];
+  rooms: Pick<HouseConfig["rooms"][number], "id" | "name">[];
   target: StayTarget | null;
   onTargetChange: (newTarget: StayTarget) => void;
   data: StayCalendarData | null;

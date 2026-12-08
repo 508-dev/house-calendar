@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { SiteConfig } from "@/lib/config/config";
+import { configToHouseConfig, type SiteConfig } from "@/lib/config/config";
+import { buildStayTitle } from "@/lib/house/stay-form";
 import { googleEventsUrl, googleFetch } from "./google-calendar-settings";
 
 const eventFields = {
@@ -26,6 +27,38 @@ export const calendarEventInput = z
     if ("startDate" in event) return event.checkoutDate > event.startDate;
     return Date.parse(event.endDateTime) > Date.parse(event.startDateTime);
   });
+
+const structuredStayInput = z.strictObject({
+  startDate: z.iso.date(),
+  checkoutDate: z.iso.date(),
+  description: eventFields.description,
+  stay: z.strictObject({
+    guestName: z.string().max(200),
+    target: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("room"), roomId: z.string().min(1) }),
+      z.strictObject({ kind: z.literal("house") }),
+      z.strictObject({ kind: z.literal("unassigned") }),
+    ]),
+  }),
+});
+
+export function resolveCalendarEventInput(body: unknown, site: SiteConfig) {
+  const structured = structuredStayInput.safeParse(body);
+  if (!structured.success) {
+    return { input: calendarEventInput.safeParse(body), structured: false };
+  }
+
+  const { stay, ...dates } = structured.data;
+  const title = buildStayTitle(
+    stay.guestName,
+    stay.target,
+    configToHouseConfig(site),
+  );
+  return {
+    input: calendarEventInput.safeParse({ ...dates, title }),
+    structured: true,
+  };
+}
 
 type CalendarEventInput = z.output<typeof calendarEventInput>;
 type EndDateMode = SiteConfig["calendarInterpretation"]["allDayEndDateMode"];
@@ -66,6 +99,7 @@ export function makeGoogleEvent(
   site: SiteConfig,
   idempotencyKey: string,
   input: CalendarEventInput,
+  delegatedUserId?: number,
 ) {
   const event = eventPayload(
     input,
@@ -77,7 +111,12 @@ export function makeGoogleEvent(
     ...event,
     id: hash(JSON.stringify([site.site.id, idempotencyKey.toLowerCase()])),
     extendedProperties: {
-      private: { houseCalendarPayload: hash(JSON.stringify(event)) },
+      private: {
+        houseCalendarPayload: hash(JSON.stringify(event)),
+        ...(delegatedUserId === undefined
+          ? {}
+          : { houseCalendarAdmin: String(delegatedUserId) }),
+      },
     },
   };
 }
@@ -144,9 +183,16 @@ export async function insertGoogleEvent({
   ) {
     return { kind: "conflict" } as const;
   }
+  const properties = replay
+    ? existing.extendedProperties?.private
+    : event.extendedProperties.private;
+  const actor = properties?.houseCalendarAdmin;
   return {
     kind: replay ? "replayed" : "created",
     eventId: existing.id,
+    ...(actor && /^[1-9][0-9]{0,9}$/.test(actor)
+      ? { delegatedUserId: Number(actor) }
+      : {}),
     eventUrl: eventLink(existing.htmlLink),
   } as const;
 }

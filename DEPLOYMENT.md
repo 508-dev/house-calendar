@@ -190,6 +190,14 @@ requires reconnecting.
 ### API usage
 
 `POST /api/sites/{siteId}/events` accepts JSON and the house’s API bearer token.
+Admin browser sessions can also use this endpoint from the configured origin.
+House admins must use structured stay input for all-day stays. Send
+`startDate`, `checkoutDate`, optional `description`, and a `stay` object
+with `guestName` (use an empty string for “Guest”) and `target`. Target
+shapes are `{"kind":"room","roomId":"guest-room"}`, `{"kind":"house"}`,
+and `{"kind":"unassigned"}`. The same shape is available to the Owner and
+house bearer-token clients.
+
 Supply a new UUID in `Idempotency-Key` for each intended event. On a timeout,
 retry the same body and key against the same house and calendar. A new event
 returns `201` and a replay returns `200`, both with `eventId` and `eventUrl`.
@@ -260,6 +268,32 @@ Before treating the deployment as live, make sure:
 - schema changes have been applied
 
 If you are managing schema changes manually, use the repo’s Drizzle workflow rather than ad hoc SQL.
+
+### Upgrade existing deployments for house admins
+
+For a database with the legacy admin schema, back it up and stop every app
+instance using it. Apply migration `0003_house_admin_access.sql` before
+starting the new version. Use your existing Drizzle migration runner if it
+tracks migrations. If you apply SQL files manually, run the migration once in
+a transaction against the database used by the app.
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f drizzle/0003_house_admin_access.sql
+```
+
+The migration promotes the existing account to Owner and preserves its
+password and sessions. Start the new version on every instance and confirm the
+Owner can sign in and open **Manage admins** before issuing production
+invitations. A legacy app can recreate the old single-account index, so keep it
+stopped after migration. New databases can use the regular bootstrap flow.
+
+To grant access, open **Manage admins**, enter the recipient's email, and
+select houses or **All houses**. Share the setup link directly. It expires
+after seven days. **Regenerate link** invalidates the old link and starts a
+new seven-day window. Passwords are set by the recipients. A deployment with
+ICS feeds alone can delegate availability and sync. Creating events also
+requires the Owner to connect Google Calendar.
 
 ## Basic Rollout Shape
 

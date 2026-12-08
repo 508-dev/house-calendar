@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { loadSiteConfig } from "./app-config";
 import { getCurrentAdminSession } from "./auth";
+import { canAccessHouse } from "./auth/access";
 import { invalidateCalendarData } from "./calendar-data";
+import { getDb } from "./db";
+import { delegatedCalendarWrites } from "./db-schema";
 import {
-  calendarEventInput,
   insertGoogleEvent,
   makeGoogleEvent,
+  resolveCalendarEventInput,
 } from "./google-calendar-events";
 import { getGoogleAccessToken } from "./google-calendar-oauth";
 import {
@@ -55,6 +58,7 @@ export async function createCalendarEvent(request: Request, siteId: string) {
     const settings = getGoogleOAuthSettings();
     const site = await loadSiteConfig(siteId);
     const target = site ? getGoogleWriteTarget(site) : null;
+    let delegatedUserId: number | undefined;
     if (authorization !== null) {
       if (!matchesCalendarApiToken(authorization, target?.apiToken)) {
         return failure(
@@ -73,6 +77,10 @@ export async function createCalendarEvent(request: Request, siteId: string) {
           "unauthorized",
           "Sign in as admin to create events.",
         );
+      if (!site || !canAccessHouse(session, siteId)) {
+        return failure(404, "site_not_found", "House not found.");
+      }
+      if (session.role === "house_admin") delegatedUserId = session.userId;
       if (settings && request.headers.get("Origin") !== settings.origin) {
         return failure(
           403,
@@ -113,12 +121,29 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
 
-    const input = calendarEventInput.safeParse(await readEventBody(request));
+    const { input, structured } = resolveCalendarEventInput(
+      await readEventBody(request),
+      site,
+    );
     if (!input.success) {
       return failure(
         400,
         "invalid_event",
-        "Enter a title and a valid date or time range. The end must be after the start.",
+        structured
+          ? "Select a valid accommodation and date range, or try a different guest name."
+          : "Enter a title and a valid date or time range. The end must be after the start.",
+      );
+    }
+
+    if (
+      delegatedUserId !== undefined &&
+      !structured &&
+      "startDate" in input.data
+    ) {
+      return failure(
+        403,
+        "structured_stay_required",
+        "Use the stay form to create all-day stays.",
       );
     }
 
@@ -134,7 +159,12 @@ export async function createCalendarEvent(request: Request, siteId: string) {
     const result = await insertGoogleEvent({
       accessToken,
       calendarId: target.calendarId,
-      event: makeGoogleEvent(site, idempotencyKey.data, input.data),
+      event: makeGoogleEvent(
+        site,
+        idempotencyKey.data,
+        input.data,
+        delegatedUserId,
+      ),
     });
     if (result.kind === "calendar_access") {
       return failure(
@@ -151,6 +181,16 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
     invalidateCalendarData(siteId);
+    if (result.delegatedUserId) {
+      await getDb()
+        .insert(delegatedCalendarWrites)
+        .values({
+          userId: result.delegatedUserId,
+          siteId,
+          eventId: result.eventId,
+        })
+        .onConflictDoNothing();
+    }
     return respond(result.kind === "created" ? 201 : 200, {
       eventId: result.eventId,
       eventUrl: result.eventUrl,

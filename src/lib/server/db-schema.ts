@@ -1,13 +1,22 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+
+export type AdminRole = "owner" | "house_admin";
+
+const houseGrants = () => ({
+  allHouses: boolean("all_houses").notNull().default(false),
+  siteIds: text("site_ids").array().notNull().default(sql`'{}'::text[]`),
+});
 
 export const adminUsers = pgTable(
   "admin_users",
@@ -15,6 +24,9 @@ export const adminUsers = pgTable(
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     email: text("email").notNull().unique(),
     passwordHash: text("password_hash").notNull(),
+    role: text("role").$type<AdminRole>().notNull().default("house_admin"),
+    ...houseGrants(),
+    revokedAt: timestamp("revoked_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -22,7 +34,41 @@ export const adminUsers = pgTable(
       .notNull()
       .defaultNow(),
   },
-  () => [uniqueIndex("admin_users_singleton_idx").on(sql`(true)`)],
+  (table) => [
+    uniqueIndex("admin_users_owner_idx")
+      .on(table.role)
+      .where(sql`${table.role} = 'owner'`),
+    check(
+      "admin_users_role_check",
+      sql`${table.role} in ('owner', 'house_admin')`,
+    ),
+  ],
+);
+
+export const adminInvitations = pgTable("admin_invitations", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  email: text("email").notNull().unique(),
+  tokenHash: text("token_hash").notNull().unique(),
+  ...houseGrants(),
+  expiresAt: timestamp("expires_at", {
+    mode: "date",
+    withTimezone: true,
+  }).notNull(),
+});
+
+export const delegatedCalendarWrites = pgTable(
+  "delegated_calendar_writes",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => adminUsers.id),
+    siteId: text("site_id").notNull(),
+    eventId: text("event_id").notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.siteId, table.eventId] })],
 );
 
 export const adminSessions = pgTable(
@@ -124,6 +170,8 @@ export const googleCalendarConnection = pgTable(
 );
 
 export const schema = {
+  adminInvitations,
+  delegatedCalendarWrites,
   adminBootstrapCodes,
   adminLoginAttempts,
   adminSessions,

@@ -14,16 +14,3 @@ export function redirectToAdmin(
 
   return redirectResponse(url);
 }
-
-export function redirectToLogin(
-  request: Request,
-  params?: Record<string, string>,
-) {
-  const url = buildRequestUrl(request, "/admin/login");
-
-  for (const [key, value] of Object.entries(params ?? {})) {
-    url.searchParams.set(key, value);
-  }
-
-  return redirectResponse(url);
-}
