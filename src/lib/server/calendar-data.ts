@@ -11,7 +11,11 @@ import { currentDateInTimeZone, formatCalendarDate } from "@/lib/house/date";
 import { parseIcsCalendar } from "@/lib/house/ics";
 import { parseEventTitle } from "@/lib/house/parser";
 import { buildSampleScenario } from "@/lib/house/sample-data";
-import type { HouseConfig, RawCalendarEvent } from "@/lib/house/types";
+import type {
+  DailyAvailability,
+  HouseConfig,
+  RawCalendarEvent,
+} from "@/lib/house/types";
 import { loadAppConfig, resolveCalendarUrl } from "./app-config";
 import { serverEnv } from "./env";
 
@@ -204,6 +208,23 @@ async function fetchCalendarDataWithConfig({
     source: "ics",
     warnings,
   };
+}
+
+export function projectAdminAvailability(
+  days: DailyAvailability[],
+  feedsComplete: boolean,
+): DailyAvailability[] {
+  return days.map(({ date, status, rooms }) => ({
+    date,
+    status: !feedsComplete && status === "available" ? "unknown" : status,
+    rooms: rooms.map(({ id, name, status }) => ({
+      id,
+      name,
+      status: !feedsComplete && status === "free" ? "unknown" : status,
+    })),
+    events: [],
+    presence: [],
+  }));
 }
 
 export async function loadCalendarData({

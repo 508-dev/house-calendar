@@ -209,9 +209,9 @@ Generate a Drizzle migration from schema changes:
 bun run db:generate
 ```
 
-For a pre-existing single-admin database, use the `0003` migration in
-[Deployment](DEPLOYMENT.md#upgrade-existing-deployments-for-house-admins)
-to preserve the Owner role. On a fresh local database, push the schema directly.
+For a pre-existing single-admin database, follow the [deployment migration
+steps](DEPLOYMENT.md#upgrade-existing-deployments-for-house-admins) to preserve
+the Owner role. On a fresh local database, push the schema directly.
 
 ```bash
 bun run db:push
@@ -257,6 +257,10 @@ Minimal local setup flow:
 4. Create the Owner account
 5. Use `/admin/login` for normal password login afterward
 6. Open **Manage admins** to invite a test account with one or more houses
+
+See the deployment guide for the operator command that reconciles delegated
+Google Calendar writes after an interrupted request.
+[Reconcile delegated Calendar writes](DEPLOYMENT.md#reconcile-delegated-calendar-writes)
 
 Admin login protection policy belongs in app config, so template users can see
 and change it without touching code:

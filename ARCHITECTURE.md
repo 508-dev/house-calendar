@@ -463,8 +463,14 @@ window. Cancelling it removes it immediately.
 Admin loaders check the house grant before reading calendar data. House-admin
 payloads include only room labels and derived availability. For structured
 stays, the event endpoint generates and verifies the title against private
-parser rules server-side. Delegated writes record the account ID, site ID, and
-Google event ID in Postgres.
+parser rules server-side and fingerprints the submitted stay independently of
+the generated title. Incomplete feeds leave unconfirmed capacity unknown.
+
+The event endpoint records a delegated write attempt in Postgres before
+sending the event to Google. It confirms the matching account, calendar, event ID, and payload
+fingerprint after Google accepts the event. Operators can reconcile pending
+attempts by looking up the stored event IDs with the deployment's Google
+connection, even after the delegate's session has been revoked.
 
 ### Security posture
 

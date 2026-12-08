@@ -20,6 +20,7 @@
     "admin:bootstrap-code": "bun run scripts/with-worktree-env.ts -- bun run scripts/admin-bootstrap-code.ts",
     "admin:bootstrap-dev": "bun run scripts/with-worktree-env.ts -- bun run scripts/admin-bootstrap-dev.ts",
     "admin:reset-password": "bun run scripts/with-worktree-env.ts -- bun run scripts/admin-reset-password.ts",
+    "admin:reconcile-calendar-writes": "bun run scripts/admin-reconcile-calendar-writes.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "regression": "bun run scripts/regression-check.ts",

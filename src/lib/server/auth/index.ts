@@ -262,8 +262,12 @@ export async function ensureAuthSchema(): Promise<void> {
           user_id integer not null references admin_users(id),
           site_id text not null,
           event_id text not null,
+          calendar_id text not null,
+          payload_hash text not null,
+          confirmed_at timestamptz,
           created_at timestamptz not null default now(),
-          primary key (site_id, event_id)
+          constraint delegated_calendar_writes_pk
+            primary key (site_id, calendar_id, event_id, user_id, payload_hash)
         )
       `;
 

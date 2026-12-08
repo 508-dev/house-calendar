@@ -201,8 +201,9 @@ house bearer-token clients.
 Supply a new UUID in `Idempotency-Key` for each intended event. On a timeout,
 retry the same body and key against the same house and calendar. A new event
 returns `201` and a replay returns `200`, both with `eventId` and `eventUrl`.
-Reusing a key with different event data returns `409`. Failures return
-`error.code` and `error.message`.
+Structured stay retries use the original room ID, so renaming a room does not
+invalidate a retry. Reusing a key with different event data returns `409`.
+Failures return `error.code` and `error.message`.
 
 ```bash
 curl --fail-with-body https://house.example.com/api/sites/tokyo/events \\
@@ -272,17 +273,19 @@ If you are managing schema changes manually, use the repo’s Drizzle workflow r
 ### Upgrade existing deployments for house admins
 
 For a database with the legacy admin schema, back it up and stop every app
-instance using it. Apply migration `0003_house_admin_access.sql` before
-starting the new version. Use your existing Drizzle migration runner if it
-tracks migrations. If you apply SQL files manually, run the migration once in
-a transaction against the database used by the app.
+instance using it. Apply migrations `0003_house_admin_access.sql` and
+`0004_calendar_write_reconciliation.sql` before starting the new version.
+Use your existing Drizzle migration runner if it tracks migrations. If you
+apply SQL files manually, run the remaining migrations in a transaction
+against the database used by the app.
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f drizzle/0003_house_admin_access.sql
+  -f drizzle/0003_house_admin_access.sql \
+  -f drizzle/0004_calendar_write_reconciliation.sql
 ```
 
-The migration promotes the existing account to Owner and preserves its
+Migration `0003` promotes the existing account to Owner and preserves its
 password and sessions. Start the new version on every instance and confirm the
 Owner can sign in and open **Manage admins** before issuing production
 invitations. A legacy app can recreate the old single-account index, so keep it
@@ -294,6 +297,21 @@ after seven days. **Regenerate link** invalidates the old link and starts a
 new seven-day window. Passwords are set by the recipients. A deployment with
 ICS feeds alone can delegate availability and sync. Creating events also
 requires the Owner to connect Google Calendar.
+
+### Reconcile delegated Calendar writes
+
+If a delegated event appears in Google Calendar after a write timed out or
+returned a server error, run the reconciliation command with the app's
+`DATABASE_URL` and Google OAuth environment.
+
+```bash
+bun run admin:reconcile-calendar-writes
+```
+
+The command reads Google event metadata and confirms matching Postgres audit
+attempts. It can run after the delegate loses access. An attempt without a
+matching Google event stays unresolved. The command reports confirmed,
+unresolved, and failed lookups.
 
 ## Basic Rollout Shape
 

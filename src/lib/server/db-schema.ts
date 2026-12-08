@@ -63,12 +63,29 @@ export const delegatedCalendarWrites = pgTable(
       .notNull()
       .references(() => adminUsers.id),
     siteId: text("site_id").notNull(),
+    calendarId: text("calendar_id").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    confirmedAt: timestamp("confirmed_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
     eventId: text("event_id").notNull(),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (table) => [primaryKey({ columns: [table.siteId, table.eventId] })],
+  (table) => [
+    primaryKey({
+      columns: [
+        table.siteId,
+        table.calendarId,
+        table.eventId,
+        table.userId,
+        table.payloadHash,
+      ],
+      name: "delegated_calendar_writes_pk",
+    }),
+  ],
 );
 
 export const adminSessions = pgTable(

@@ -3,12 +3,17 @@ import { loadSiteConfig } from "./app-config";
 import { getCurrentAdminSession } from "./auth";
 import { canAccessHouse } from "./auth/access";
 import { invalidateCalendarData } from "./calendar-data";
-import { getDb } from "./db";
-import { delegatedCalendarWrites } from "./db-schema";
 import {
+  confirmDelegatedWrite,
+  recordDelegatedWriteIntent,
+} from "./google-calendar-audit";
+import {
+  calendarEventId,
   insertGoogleEvent,
   makeGoogleEvent,
+  replayGoogleEvent,
   resolveCalendarEventInput,
+  structuredStayFingerprint,
 } from "./google-calendar-events";
 import { getGoogleAccessToken } from "./google-calendar-oauth";
 import {
@@ -125,19 +130,24 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       await readEventBody(request),
       site,
     );
-    if (!input.success) {
+    const invalidStay = () =>
+      failure(
+        400,
+        "invalid_event",
+        "Select a valid accommodation and date range, or try a different guest name.",
+      );
+    if (!input.success && !structured) {
       return failure(
         400,
         "invalid_event",
-        structured
-          ? "Select a valid accommodation and date range, or try a different guest name."
-          : "Enter a title and a valid date or time range. The end must be after the start.",
+        "Enter a title and a valid date or time range. The end must be after the start.",
       );
     }
 
     if (
       delegatedUserId !== undefined &&
       !structured &&
+      input.success &&
       "startDate" in input.data
     ) {
       return failure(
@@ -149,6 +159,7 @@ export async function createCalendarEvent(request: Request, siteId: string) {
 
     const accessToken = await getGoogleAccessToken(settings);
     if (!accessToken) {
+      if (!input.success) return invalidStay();
       return failure(
         409,
         "google_reconnect_required",
@@ -156,16 +167,37 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
 
-    const result = await insertGoogleEvent({
-      accessToken,
-      calendarId: target.calendarId,
-      event: makeGoogleEvent(
-        site,
-        idempotencyKey.data,
-        input.data,
+    const { calendarId } = target;
+    let result: Awaited<
+      ReturnType<typeof insertGoogleEvent | typeof replayGoogleEvent>
+    >;
+    if (input.success) {
+      const event = makeGoogleEvent(site, idempotencyKey.data, input.data, {
+        structured,
         delegatedUserId,
-      ),
-    });
+      });
+      if (delegatedUserId !== undefined) {
+        await recordDelegatedWriteIntent({
+          siteId,
+          calendarId,
+          eventId: event.id,
+          userId: delegatedUserId,
+          payloadHash: event.extendedProperties.private.houseCalendarPayload,
+        });
+      }
+      result = await insertGoogleEvent({ accessToken, calendarId, event });
+    } else {
+      if (!structured) return invalidStay();
+      result = await replayGoogleEvent(
+        {
+          accessToken,
+          calendarId,
+          eventId: calendarEventId(siteId, idempotencyKey.data),
+        },
+        structuredStayFingerprint(structured),
+      );
+    }
+    if (result.kind === "missing") return invalidStay();
     if (result.kind === "calendar_access") {
       return failure(
         502,
@@ -181,15 +213,13 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
     invalidateCalendarData(siteId);
-    if (result.delegatedUserId) {
-      await getDb()
-        .insert(delegatedCalendarWrites)
-        .values({
-          userId: result.delegatedUserId,
-          siteId,
-          eventId: result.eventId,
-        })
-        .onConflictDoNothing();
+    if (result.delegatedWrite) {
+      await confirmDelegatedWrite({
+        siteId,
+        calendarId,
+        eventId: result.eventId,
+        ...result.delegatedWrite,
+      });
     }
     return respond(result.kind === "created" ? 201 : 200, {
       eventId: result.eventId,

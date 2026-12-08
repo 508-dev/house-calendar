@@ -386,14 +386,25 @@ function AdminSitePage() {
         </div>
 
         {!data.isOwner && (
-          <Calendar
-            key={data.site.id}
-            days={data.availability}
-            houseName={data.site.houseName}
-            timezone={data.house.timezone}
-            requestEnabled={false}
-            timedNotes={{ showTime: false, textSource: "title" }}
-          />
+          <div className="space-y-3">
+            {!data.feedsComplete && (
+              <p
+                role="status"
+                className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+              >
+                Some calendar data is unavailable. Availability marked unknown
+                could not be confirmed.
+              </p>
+            )}
+            <Calendar
+              key={data.site.id}
+              days={data.availability}
+              houseName={data.site.houseName}
+              timezone={data.house.timezone}
+              requestEnabled={false}
+              timedNotes={{ showTime: false, textSource: "title" }}
+            />
+          </div>
         )}
 
         {diagnostics && (

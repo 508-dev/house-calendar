@@ -218,7 +218,9 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
     const { getAdminAuthStateForCookieHeader } = await import(
       "@/lib/server/auth"
     );
-    const { loadCalendarData } = await import("@/lib/server/calendar-data");
+    const { loadCalendarData, projectAdminAvailability } = await import(
+      "@/lib/server/calendar-data"
+    );
     const [authState, appConfig] = await Promise.all([
       getAdminAuthStateForCookieHeader(getCookieHeader()),
       loadAppConfig(),
@@ -308,15 +310,11 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
         timezone: houseConfig.timezone,
         rooms: houseConfig.rooms.map(({ id, name }) => ({ id, name })),
       },
-      availability: calendarData.availability.map(
-        ({ date, status, rooms }) => ({
-          date,
-          status,
-          rooms: rooms.map(({ id, name, status }) => ({ id, name, status })),
-          events: [],
-          presence: [],
-        }),
+      availability: projectAdminAvailability(
+        calendarData.availability,
+        calendarData.feedsComplete,
       ),
+      feedsComplete: calendarData.feedsComplete,
       diagnostics: interpretationRows
         ? {
             houseConfig,
