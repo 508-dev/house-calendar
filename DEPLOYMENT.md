@@ -129,9 +129,11 @@ delete events in your calendar app.
 1. Get a private iCal feed URL for each source calendar. In Google Calendar,
    open **Settings → Settings for my calendars → your calendar → Integrate
    calendar**, then copy the **Secret address in iCal format**.
-2. In `config/config.json`, find the house in `sites`. Set the `envVar` in its
-   `calendars` entry to a name such as `ICS_URL_TOKYO`. Keep `provider` set to
-   `ics`. Use a separate variable for each feed.
+2. Open the config file at `HOUSE_CALENDAR_CONFIG_PATH` if set, or
+   `config/config.json` otherwise. Find the house in `sites` and set `envVar`
+   on its `calendars` entry to a name such as `ICS_URL_TOKYO`. Replace any
+   existing `url` field with `envVar`. Keep `provider` set to `ics` and use a
+   separate variable for each feed.
 3. Set each variable to its feed URL in your server’s secret environment.
    Restart the app, then open the house page or click **Sync ICS now** in admin
    to check the import. ICS-only setups need no Google Cloud project.
@@ -184,7 +186,7 @@ GOOGLE_CALENDAR_ID_TOKYO=...
 GOOGLE_CALENDAR_API_TOKEN_TOKYO=...
 ```
 
-Add this to the applicable entry in `sites` in `config/config.json`. Set
+In the active config file, add this to the applicable entry in `sites`. Set
 `icsSourceId` to the ID in that house’s `calendars` list for the same calendar.
 
 ```json
