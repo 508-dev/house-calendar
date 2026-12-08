@@ -273,6 +273,23 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
         warnings: calendarData.warnings,
       },
       googleCalendar,
+      stayCalendar:
+        googleCalendar?.status === "connected"
+          ? {
+              complete: calendarData.feedsComplete,
+              today,
+              days:
+                calendarData.source === "ics"
+                  ? calendarData.availability.map(
+                      ({ date, status, rooms }) => ({
+                        date,
+                        status,
+                        rooms: rooms.map(({ id, status }) => ({ id, status })),
+                      }),
+                    )
+                  : [],
+            }
+          : null,
       houseConfig,
       interpretationRows,
       kind: "ready" as const,
