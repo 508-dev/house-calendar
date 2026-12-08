@@ -118,16 +118,40 @@ ADMIN_TURNSTILE_SECRET_KEY=...
 The browser renders the site key on `/admin/login`, and the server validates
 `cf-turnstile-response` with Cloudflare before checking the password.
 
+## Calendar setup
+
+Use ICS feeds to show availability. Add Google OAuth when you also want to
+create events from house admin or the app’s API. With either setup, edit and
+delete events in your calendar app.
+
+### ICS feeds for availability
+
+1. Get a private iCal feed URL for each source calendar. In Google Calendar,
+   open **Settings → Settings for my calendars → your calendar → Integrate
+   calendar**, then copy the **Secret address in iCal format**.
+2. In `config/config.json`, find the house in `sites`. Set the `envVar` in its
+   `calendars` entry to a name such as `ICS_URL_TOKYO`. Keep `provider` set to
+   `ics`. Use a separate variable for each feed.
+3. Set each variable to its feed URL in your server’s secret environment.
+   Restart the app, then open the house page or click **Sync ICS now** in admin
+   to check the import. ICS-only setups need no Google Cloud project.
+
 ## Google Calendar event creation
+
+Google OAuth adds event creation for calendars you own. Set up the matching
+ICS feed first so events written to Google can appear in house availability.
 
 ### Create a Google OAuth project
 
 1. Sign in to Google Cloud as the Google account that owns the calendar. Open
    [Personal mode onboarding](https://console.cloud.google.com/auth/overview/personal)
-   and create a new Personal mode project. Google keeps this project owner-only
-   and skips verification and the seven-day testing limit. An existing External
-   project cannot switch to Personal mode.
-2. Choose **Web application**. Add the exact authorized redirect URI for your
+   and create a new **Personal mode** project. This is the recommended setup for
+   a sole owner. It skips app verification and the seven-day refresh-token
+   expiry that applies to Calendar access in External testing mode. Google can
+   still revoke a refresh token, and the app supports reconnecting. An existing
+   External project cannot switch to Personal mode.
+2. Choose **Web application** and leave **Authorized JavaScript origins** blank.
+   Under **Authorized redirect URIs**, add the exact callback for your
    deployment, for example `https://house.example.com/admin/google-calendar/callback`.
    For local development, use `http://127.0.0.1:<port>/admin/google-calendar/callback`
    with the app port from `bun run ports`. Use that same browser origin when
@@ -137,11 +161,9 @@ The browser renders the site key on `/admin/login`, and the server validates
    Auth Platform → Data Access**, add
    `https://www.googleapis.com/auth/calendar.events.owned` if prompted to define
    the app’s requested scopes. This is the only scope requested by the app.
-4. In Google Calendar, open **Settings → Settings for my calendars → your
-   calendar → Integrate calendar**. Copy the **Calendar ID** and use the
-   **Secret address in iCal format** for the same calendar’s existing ICS
-   source. Keep both out of checked-in config. The ID must identify the calendar
-   explicitly, including for a primary calendar.
+4. In Google Calendar, copy the **Calendar ID** from **Integrate calendar** for
+   the same calendar you configured as an ICS source. Set the full ID in the
+   server environment, including when using your Google primary calendar.
 
 Google documents the setup and the Personal audience restrictions in its
 [OAuth onboarding guide](https://support.google.com/cloud/answer/15544987#zippy=%2Cquick-setup-for-personal-use-personal-mode).
