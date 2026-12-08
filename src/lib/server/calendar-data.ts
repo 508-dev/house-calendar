@@ -20,6 +20,7 @@ const DEFAULT_ICS_SYNC_TTL_MINUTES = 15;
 type CalendarDataSource = "ics" | "sample";
 type CalendarDataBase = {
   availability: ReturnType<typeof buildSampleScenario>["sampleDerivedDays"];
+  feedsComplete: boolean;
   eventInterpretations: ReturnType<
     typeof buildSampleScenario
   >["sampleEventInterpretations"];
@@ -38,6 +39,7 @@ export type CalendarDataResult = {
   cacheTtlMinutes: number;
   eventInterpretations: CalendarDataBase["eventInterpretations"];
   fetchedAt: string;
+  feedsComplete: boolean;
   importedEventCount: number;
   nextRefreshAt: string;
   source: CalendarDataSource;
@@ -152,6 +154,7 @@ async function fetchCalendarDataWithConfig({
     (event) => event.allDay,
   ).length;
   warnings.push(...calendarResults.flatMap((result) => result.warnings));
+  const feedsComplete = warnings.length === 0;
 
   if (importedAllDayEventCount === 0) {
     warnings.push(
@@ -165,6 +168,7 @@ async function fetchCalendarDataWithConfig({
 
       return {
         availability: sampleScenario.sampleDerivedDays,
+        feedsComplete: false,
         eventInterpretations: sampleScenario.sampleEventInterpretations,
         importedEventCount: 0,
         source: "sample",
@@ -180,6 +184,7 @@ async function fetchCalendarDataWithConfig({
         nights,
       ),
       eventInterpretations,
+      feedsComplete,
       importedEventCount: importedAllDayEventCount,
       source: "ics",
       warnings,
@@ -194,6 +199,7 @@ async function fetchCalendarDataWithConfig({
       nights,
     ),
     eventInterpretations,
+    feedsComplete,
     importedEventCount: importedAllDayEventCount,
     source: "ics",
     warnings,

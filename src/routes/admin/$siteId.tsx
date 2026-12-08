@@ -394,7 +394,8 @@ function AdminSitePage() {
                 key={data.site.id}
                 data={data.googleCalendar}
                 siteId={data.site.id}
-                timezone={data.houseConfig.timezone}
+                house={data.houseConfig}
+                stayCalendar={data.stayCalendar}
                 notice={googleCalendar}
               />
             )}

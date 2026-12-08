@@ -45,6 +45,11 @@ pilot to create them from admin or the API. Edit and delete events in the source
 calendar. The app interprets imported events into redacted availability.
 See [Google Calendar setup](./DEPLOYMENT.md#google-calendar-event-creation).
 
+In admin, select **Stay**, pick arrival and checkout on the calendar, then
+choose a room, **Whole house**, or **Unassigned**. The room options show
+availability for the selected nights. Use **Timed event** for logistics or
+**Other all-day** to write a custom title.
+
 - Use all-day events for stays and occupancy, such as `Someone stays (guest room)` or `Someone stays (whole house)`.
 - Use `crashes` as a stay keyword when that better matches the source calendar language, such as `Someone crashes (guest room)`.
 - Use couch, sofa, or floor language for shared-space crashes, such as `Someone crashes on the couch` or `Someone crashes (floor)`. These block whole-house availability, keep every configured room free, and show a generic shared-space note.

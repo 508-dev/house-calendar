@@ -1,9 +1,17 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import type { DateRange } from "react-day-picker";
+import {
+  StayAccommodation,
+  type StayCalendarData,
+  StayDatePicker,
+} from "@/components/stay-calendar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { dateTimeInTimeZoneToIso } from "@/lib/house/date";
+import { dateTimeInTimeZoneToIso, formatCalendarDate } from "@/lib/house/date";
+import { buildStayTitle, type StayTarget } from "@/lib/house/stay-form";
+import type { HouseConfig } from "@/lib/house/types";
 
 type CalendarAdminData =
   | { status: "unavailable"; canDisconnect?: boolean }
@@ -15,7 +23,6 @@ type CalendarAdminData =
     };
 
 const notices: ReadonlyMap<string, string> = new Map([
-  ["connected", "Google Calendar connected."],
   ["disconnected", "Google Calendar disconnected."],
   [
     "manual_revoke",
@@ -38,6 +45,12 @@ const notices: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
+const eventModes = [
+  { id: "stay", label: "Stay" },
+  { id: "timed", label: "Timed event" },
+  { id: "all-day", label: "Other all-day" },
+] as const;
+
 function localTimeToIso(value: FormDataEntryValue | null, timezone: string) {
   if (typeof value !== "string") return null;
   const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
@@ -52,26 +65,40 @@ function localTimeToIso(value: FormDataEntryValue | null, timezone: string) {
 export function GoogleCalendarAdmin({
   data,
   siteId,
-  timezone,
+  house,
+  stayCalendar,
   notice,
 }: {
   data: CalendarAdminData;
   siteId: string;
-  timezone: string;
+  house: HouseConfig;
+  stayCalendar: StayCalendarData | null;
   notice?: string;
 }) {
-  const [timed, setTimed] = useState(false);
+  const [mode, setMode] = useState<(typeof eventModes)[number]["id"]>("stay");
+  const [dates, setDates] = useState<DateRange>();
+  const [target, setTarget] = useState<StayTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [needsReconnect, setNeedsReconnect] = useState(false);
   const [error, setError] = useState<string>();
-  const [created, setCreated] = useState<{ eventUrl: string | null }>();
+  const [created, setCreated] = useState<{
+    eventUrl: string | null;
+    isStay: boolean;
+  }>();
   const lastRequest = useRef<{ body: string; key: string }>(undefined);
   const pending = useRef(false);
   const status =
     data.status === "connected" && needsReconnect ? "reconnect" : data.status;
   const actionUrl = `/admin/${siteId}/google-calendar`;
   const connectionNotice = notice ? notices.get(notice) : undefined;
+  const isStay = mode === "stay";
+  const timed = mode === "timed";
+  const timezone = house.timezone;
+  const targetName =
+    target?.kind === "room"
+      ? (house.rooms.find((room) => room.id === target.roomId)?.name ?? "Room")
+      : "Whole house";
 
   useEffect(() => setReady(true), []);
 
@@ -97,14 +124,36 @@ export function GoogleCalendarAdmin({
         showAsViewerNote: fields.get("showAsViewerNote") === "on",
       };
     } else {
+      if (!dates?.from || !dates.to) {
+        setError(
+          isStay
+            ? "Select arrival and checkout dates."
+            : "Select start and end dates.",
+        );
+        return;
+      }
       range = {
-        startDate: fields.get("start"),
-        checkoutDate: fields.get("end"),
+        startDate: formatCalendarDate(dates.from),
+        checkoutDate: formatCalendarDate(dates.to),
       };
     }
 
+    let title = fields.get("title");
+    if (isStay) {
+      if (!target) {
+        setError("Select a room, the whole house, or unassigned.");
+        return;
+      }
+      title = buildStayTitle(String(fields.get("guest") ?? ""), target, house);
+      if (!title) {
+        setError(
+          "The calendar rules could not match this stay to the selected accommodation. Try a different guest name or use Other all-day to enter a title.",
+        );
+        return;
+      }
+    }
     const body = JSON.stringify({
-      title: fields.get("title"),
+      title,
       description: fields.get("description"),
       ...range,
     });
@@ -133,8 +182,10 @@ export function GoogleCalendarAdmin({
         );
         return;
       }
-      setCreated({ eventUrl: result.eventUrl });
+      setCreated({ eventUrl: result.eventUrl, isStay });
       form.reset();
+      setDates(undefined);
+      setTarget(null);
       lastRequest.current = undefined;
     } catch {
       setError(
@@ -148,7 +199,16 @@ export function GoogleCalendarAdmin({
 
   return (
     <section className="rounded-[2rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-6 shadow-[var(--app-shadow)] sm:p-8">
-      <h2 className="text-xl font-semibold">Google Calendar</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold">
+          {status === "connected" ? "Create event" : "Google Calendar"}
+        </h2>
+        {status === "connected" && (
+          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-[var(--app-accent-strong)]">
+            Google Calendar connected
+          </span>
+        )}
+      </div>
       {data.status !== "unavailable" && (
         <p className="mt-2 text-sm text-[var(--app-muted)]">
           {data.sourceLabel}
@@ -182,94 +242,141 @@ export function GoogleCalendarAdmin({
           </Button>
         </form>
       )}
-      {data.status === "connected" && status === "connected" && (
-        <form
-          className="mt-5 space-y-4"
-          method="post"
-          action={`/api/sites/${siteId}/events`}
-          onSubmit={submit}
-        >
-          <fieldset disabled={busy || !ready} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="googleEventTitle">Title</Label>
-              <Input
-                id="googleEventTitle"
-                name="title"
-                required
-                maxLength={200}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="googleEventDescription">
-                Description (optional)
-              </Label>
-              <Textarea
-                id="googleEventDescription"
-                name="description"
-                maxLength={4000}
-              />
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={timed}
-                onChange={(event) => setTimed(event.target.checked)}
-              />
-              Timed event
-            </label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="googleEventStart">
-                  {timed ? "Starts" : "Arrival date"}
-                </Label>
-                <Input
-                  key={`start-${timed}`}
-                  id="googleEventStart"
-                  name="start"
-                  type={timed ? "datetime-local" : "date"}
-                  required
+      {data.status === "connected" &&
+        status === "connected" &&
+        stayCalendar && (
+          <form
+            className="mt-5 space-y-4"
+            method="post"
+            action={`/api/sites/${siteId}/events`}
+            onSubmit={submit}
+          >
+            <fieldset disabled={busy || !ready} className="space-y-4">
+              <fieldset
+                aria-label="Event type"
+                className="flex flex-wrap gap-1 rounded-xl bg-[var(--app-background-strong)]/60 p-1"
+              >
+                {eventModes.map(({ id, label }) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    aria-pressed={mode === id}
+                    variant="ghost"
+                    className="h-auto flex-1 px-2 py-2 text-xs sm:text-sm aria-pressed:bg-white aria-pressed:shadow-sm"
+                    onClick={() => {
+                      setMode(id);
+                      setError(undefined);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </fieldset>
+              {timed ? (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="googleEventStart">Starts</Label>
+                      <Input
+                        id="googleEventStart"
+                        name="start"
+                        type="datetime-local"
+                        required
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="googleEventEnd">Ends</Label>
+                      <Input
+                        id="googleEventEnd"
+                        name="end"
+                        type="datetime-local"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <p className="text-sm text-[var(--app-muted)]">
+                    Times are in {timezone}.
+                  </p>
+                </>
+              ) : (
+                <div
+                  className={
+                    isStay
+                      ? "grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+                      : "max-w-md"
+                  }
+                >
+                  <StayDatePicker
+                    data={stayCalendar}
+                    today={stayCalendar.today}
+                    range={dates}
+                    onRangeChange={setDates}
+                    target={target}
+                    targetName={targetName}
+                    isStay={isStay}
+                  />
+                  {isStay && (
+                    <StayAccommodation
+                      rooms={house.rooms}
+                      target={target}
+                      onTargetChange={setTarget}
+                      data={stayCalendar}
+                      range={dates}
+                    />
+                  )}
+                </div>
+              )}
+              {!timed && dates?.to && data.includesCheckoutDay && (
+                <p className="text-xs text-[var(--app-muted)]">
+                  Google Calendar also shows the event on the checkout date.
+                </p>
+              )}
+              {isStay ? (
+                <div className="space-y-2">
+                  <Label htmlFor="googleEventGuest">
+                    Guest name (optional)
+                  </Label>
+                  <Input id="googleEventGuest" name="guest" maxLength={120} />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="googleEventTitle">Title</Label>
+                  <Input
+                    key={mode}
+                    id="googleEventTitle"
+                    name="title"
+                    required
+                    maxLength={200}
+                  />
+                </div>
+              )}
+              <details className="text-sm">
+                <summary className="w-fit cursor-pointer font-medium text-[var(--app-muted)]">
+                  Description (optional)
+                </summary>
+                <Textarea
+                  aria-label="Description"
+                  name="description"
+                  className="mt-2"
+                  maxLength={4000}
                 />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="googleEventEnd">
-                  {timed ? "Ends" : "Checkout date"}
-                </Label>
-                <Input
-                  key={`end-${timed}`}
-                  id="googleEventEnd"
-                  name="end"
-                  type={timed ? "datetime-local" : "date"}
-                  required
-                />
-              </div>
-            </div>
-            {timed && (
-              <p className="text-sm text-[var(--app-muted)]">
-                Times are in {timezone}.
-              </p>
-            )}
-            {!timed && data.includesCheckoutDay && (
-              <p className="text-sm text-[var(--app-muted)]">
-                Google Calendar shows the checkout day. House availability ends
-                on the preceding night.
-              </p>
-            )}
-            {timed && data.showViewerNotes && (
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="showAsViewerNote" />
-                Allow viewers to see this timed note
-              </label>
-            )}
-            <Button type="submit" disabled={busy}>
-              {busy ? "Creating…" : "Create event"}
-            </Button>
-          </fieldset>
-        </form>
-      )}
+              </details>
+              {timed && data.showViewerNotes && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="showAsViewerNote" />
+                  Allow viewers to see this timed note
+                </label>
+              )}
+              <Button type="submit" disabled={busy}>
+                {busy ? "Creating…" : isStay ? "Create stay" : "Create event"}
+              </Button>
+            </fieldset>
+          </form>
+        )}
       {created && (
         <p role="status" className="mt-4 text-sm">
-          Event created. House availability updates after Google’s ICS feed
-          catches up.
+          {created.isStay ? "Stay created." : "Event created."} House
+          availability updates after Google’s ICS feed catches up.
           {created.eventUrl && (
             <>
               {" "}
@@ -288,15 +395,20 @@ export function GoogleCalendarAdmin({
       {(status === "connected" ||
         status === "reconnect" ||
         (data.status === "unavailable" && data.canDisconnect)) && (
-        <form
-          action={`${actionUrl}?action=disconnect`}
-          method="post"
-          className="mt-5"
-        >
-          <Button type="submit" variant="outline">
-            Disconnect Google Calendar for all houses
-          </Button>
-        </form>
+        <details className="mt-5 border-t border-[var(--app-card-border)] pt-3 text-sm">
+          <summary className="w-fit cursor-pointer text-[var(--app-muted)]">
+            Manage connection
+          </summary>
+          <form
+            action={`${actionUrl}?action=disconnect`}
+            method="post"
+            className="mt-3"
+          >
+            <Button type="submit" variant="outline">
+              Disconnect Google Calendar for all houses
+            </Button>
+          </form>
+        </details>
       )}
     </section>
   );
