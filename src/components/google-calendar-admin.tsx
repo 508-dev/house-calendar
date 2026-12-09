@@ -10,14 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { dateTimeInTimeZoneToIso, formatCalendarDate } from "@/lib/house/date";
-import { buildStayTitle, type StayTarget } from "@/lib/house/stay-form";
+import type { StayTarget } from "@/lib/house/stay-form";
 import type { HouseConfig } from "@/lib/house/types";
 
 type CalendarAdminData =
   | { status: "unavailable"; canDisconnect?: boolean }
   | {
       status: "connected" | "disconnected" | "reconnect";
-      sourceLabel: string;
+      sourceLabel?: string;
       showViewerNotes: boolean;
       includesCheckoutDay: boolean;
     };
@@ -68,10 +68,14 @@ export function GoogleCalendarAdmin({
   house,
   stayCalendar,
   notice,
+  isOwner,
 }: {
   data: CalendarAdminData;
   siteId: string;
-  house: HouseConfig;
+  house: Pick<HouseConfig, "timezone"> & {
+    rooms: Pick<HouseConfig["rooms"][number], "id" | "name">[];
+  };
+  isOwner: boolean;
   stayCalendar: StayCalendarData | null;
   notice?: string;
 }) {
@@ -91,7 +95,7 @@ export function GoogleCalendarAdmin({
   const status =
     data.status === "connected" && needsReconnect ? "reconnect" : data.status;
   const actionUrl = `/admin/${siteId}/google-calendar`;
-  const connectionNotice = notice ? notices.get(notice) : undefined;
+  const connectionNotice = isOwner && notice ? notices.get(notice) : undefined;
   const isStay = mode === "stay";
   const timed = mode === "timed";
   const timezone = house.timezone;
@@ -138,22 +142,14 @@ export function GoogleCalendarAdmin({
       };
     }
 
-    let title = fields.get("title");
-    if (isStay) {
-      if (!target) {
-        setError("Select a room, the whole house, or unassigned.");
-        return;
-      }
-      title = buildStayTitle(String(fields.get("guest") ?? ""), target, house);
-      if (!title) {
-        setError(
-          "The calendar rules could not match this stay to the selected accommodation. Try a different guest name or use Other all-day to enter a title.",
-        );
-        return;
-      }
+    if (isStay && !target) {
+      setError("Select a room, the whole house, or unassigned.");
+      return;
     }
     const body = JSON.stringify({
-      title,
+      ...(isStay
+        ? { stay: { guestName: String(fields.get("guest") ?? ""), target } }
+        : { title: fields.get("title") }),
       description: fields.get("description"),
       ...range,
     });
@@ -209,7 +205,7 @@ export function GoogleCalendarAdmin({
           </span>
         )}
       </div>
-      {data.status !== "unavailable" && (
+      {data.status !== "unavailable" && data.sourceLabel && (
         <p className="mt-2 text-sm text-[var(--app-muted)]">
           {data.sourceLabel}
         </p>
@@ -229,7 +225,12 @@ export function GoogleCalendarAdmin({
           Google Calendar writes are unavailable for this house.
         </p>
       )}
-      {status !== "unavailable" && status !== "connected" && (
+      {!isOwner && (status === "disconnected" || status === "reconnect") && (
+        <p className="mt-3 text-sm text-[var(--app-muted)]">
+          Ask the owner to connect Google Calendar.
+        </p>
+      )}
+      {isOwner && status !== "unavailable" && status !== "connected" && (
         <form
           action={`${actionUrl}?action=connect`}
           method="post"
@@ -256,21 +257,23 @@ export function GoogleCalendarAdmin({
                 aria-label="Event type"
                 className="flex flex-wrap gap-1 rounded-xl bg-[var(--app-background-strong)]/60 p-1"
               >
-                {eventModes.map(({ id, label }) => (
-                  <Button
-                    key={id}
-                    type="button"
-                    aria-pressed={mode === id}
-                    variant="ghost"
-                    className="h-auto flex-1 px-2 py-2 text-xs sm:text-sm aria-pressed:bg-white aria-pressed:shadow-sm"
-                    onClick={() => {
-                      setMode(id);
-                      setError(undefined);
-                    }}
-                  >
-                    {label}
-                  </Button>
-                ))}
+                {eventModes
+                  .filter(({ id }) => isOwner || id !== "all-day")
+                  .map(({ id, label }) => (
+                    <Button
+                      key={id}
+                      type="button"
+                      aria-pressed={mode === id}
+                      variant="ghost"
+                      className="h-auto flex-1 px-2 py-2 text-xs sm:text-sm aria-pressed:bg-white aria-pressed:shadow-sm"
+                      onClick={() => {
+                        setMode(id);
+                        setError(undefined);
+                      }}
+                    >
+                      {label}
+                    </Button>
+                  ))}
               </fieldset>
               {timed ? (
                 <>
@@ -392,24 +395,25 @@ export function GoogleCalendarAdmin({
           )}
         </p>
       )}
-      {(status === "connected" ||
-        status === "reconnect" ||
-        (data.status === "unavailable" && data.canDisconnect)) && (
-        <details className="mt-5 border-t border-[var(--app-card-border)] pt-3 text-sm">
-          <summary className="w-fit cursor-pointer text-[var(--app-muted)]">
-            Manage connection
-          </summary>
-          <form
-            action={`${actionUrl}?action=disconnect`}
-            method="post"
-            className="mt-3"
-          >
-            <Button type="submit" variant="outline">
-              Disconnect Google Calendar for all houses
-            </Button>
-          </form>
-        </details>
-      )}
+      {isOwner &&
+        (status === "connected" ||
+          status === "reconnect" ||
+          (data.status === "unavailable" && data.canDisconnect)) && (
+          <details className="mt-5 border-t border-[var(--app-card-border)] pt-3 text-sm">
+            <summary className="w-fit cursor-pointer text-[var(--app-muted)]">
+              Manage connection
+            </summary>
+            <form
+              action={`${actionUrl}?action=disconnect`}
+              method="post"
+              className="mt-3"
+            >
+              <Button type="submit" variant="outline">
+                Disconnect Google Calendar for all houses
+              </Button>
+            </form>
+          </details>
+        )}
     </section>
   );
 }

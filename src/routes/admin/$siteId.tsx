@@ -1,10 +1,13 @@
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import {
+  AdminPasswordForm,
+  Notice,
+  parsePasswordSearch,
+} from "@/components/admin-password";
+import { Calendar } from "@/components/calendar";
 import { GoogleCalendarAdmin } from "@/components/google-calendar-admin";
 import { SiteTabs } from "@/components/site-tabs";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { formatDateTimeRangeInTimeZone } from "@/lib/house/date";
 import type {
   HouseConfig,
@@ -18,23 +21,9 @@ type AdminSitePageData = Extract<
   { kind: "ready" }
 >;
 
-type PasswordErrorField =
-  | "confirmNewPassword"
-  | "currentPassword"
-  | "newPassword";
-
-function parsePasswordErrorField(
-  value: unknown,
-): PasswordErrorField | undefined {
-  return value === "confirmNewPassword" ||
-    value === "currentPassword" ||
-    value === "newPassword"
-    ? value
-    : undefined;
-}
-
 export const Route = createFileRoute("/admin/$siteId")({
   component: AdminSitePage,
+  headers: () => ({ "Cache-Control": "private, no-store" }),
   head: ({ loaderData }) => {
     const typedLoaderData = loaderData as AdminSitePageData | undefined;
 
@@ -66,41 +55,10 @@ export const Route = createFileRoute("/admin/$siteId")({
         ? search.googleCalendar
         : undefined,
     message: typeof search.message === "string" ? search.message : undefined,
-    passwordError:
-      typeof search.passwordError === "string"
-        ? search.passwordError
-        : undefined,
-    passwordErrorField: parsePasswordErrorField(search.passwordErrorField),
-    passwordMessage:
-      typeof search.passwordMessage === "string"
-        ? search.passwordMessage
-        : undefined,
+    ...parsePasswordSearch(search),
     sync: typeof search.sync === "string" ? search.sync : undefined,
   }),
 });
-
-function Notice({
-  kind,
-  message,
-}: {
-  kind: "error" | "info";
-  message?: string;
-}) {
-  if (!message) {
-    return null;
-  }
-
-  const classes =
-    kind === "error"
-      ? "border-[color:var(--app-danger)]/25 bg-[color:var(--app-danger)]/8 text-[color:var(--app-danger)]"
-      : "border-[color:var(--app-accent)]/20 bg-[color:var(--app-accent)]/8 text-[var(--app-accent-strong)]";
-
-  return (
-    <p className={`rounded-2xl border px-4 py-3 text-sm ${classes}`}>
-      {message}
-    </p>
-  );
-}
 
 function formatTimestamp(timestamp: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -295,6 +253,7 @@ export function buildParsedFieldRows(
 
 function AdminSitePage() {
   const data = Route.useLoaderData() as AdminSitePageData | undefined;
+  const diagnostics = data?.diagnostics;
   const {
     error,
     googleCalendar,
@@ -303,52 +262,24 @@ function AdminSitePage() {
     passwordErrorField,
     passwordMessage,
   } = Route.useSearch();
-  const [clientPasswordError, setClientPasswordError] = useState<
-    string | undefined
-  >();
-  const currentPasswordError =
-    passwordErrorField === "currentPassword" ? passwordError : undefined;
-  const newPasswordError =
-    passwordErrorField === "newPassword" ? passwordError : undefined;
-  const confirmNewPasswordError =
-    clientPasswordError ??
-    (passwordErrorField === "confirmNewPassword" ? passwordError : undefined);
-  const passwordFormError =
-    passwordError && !passwordErrorField ? passwordError : undefined;
-
   if (!data) {
     return null;
-  }
-
-  function handlePasswordChangeSubmit(event: FormEvent<HTMLFormElement>): void {
-    const form = event.currentTarget;
-    const newPassword = form.elements.namedItem("newPassword");
-    const confirmNewPassword = form.elements.namedItem("confirmNewPassword");
-
-    if (
-      !(newPassword instanceof HTMLInputElement) ||
-      !(confirmNewPassword instanceof HTMLInputElement)
-    ) {
-      return;
-    }
-
-    confirmNewPassword.setCustomValidity("");
-    setClientPasswordError(undefined);
-
-    if (newPassword.value === confirmNewPassword.value) {
-      return;
-    }
-
-    event.preventDefault();
-    confirmNewPassword.setCustomValidity("New passwords do not match.");
-    setClientPasswordError("New passwords do not match.");
-    confirmNewPassword.reportValidity();
   }
 
   return (
     <main className="min-h-screen px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <SiteTabs currentSiteId={data.site.id} sites={data.siteTabs} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SiteTabs currentSiteId={data.site.id} sites={data.siteTabs} />
+          {data.isOwner && (
+            <a
+              className="text-sm font-semibold underline underline-offset-4"
+              href="/admin/accounts/manage"
+            >
+              Manage admins
+            </a>
+          )}
+        </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-6">
@@ -360,8 +291,7 @@ function AdminSitePage() {
                 {data.site.houseName} control room
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-7 text-[var(--app-muted)]">
-                Sync, parser diagnostics, and availability controls are scoped
-                to the selected house.
+                View availability, sync ICS, and manage calendar events.
               </p>
 
               <div className="mt-6 space-y-4">
@@ -394,7 +324,8 @@ function AdminSitePage() {
                 key={data.site.id}
                 data={data.googleCalendar}
                 siteId={data.site.id}
-                house={data.houseConfig}
+                house={data.house}
+                isOwner={data.isOwner}
                 stayCalendar={data.stayCalendar}
                 notice={googleCalendar}
               />
@@ -404,7 +335,7 @@ function AdminSitePage() {
           <aside className="space-y-4">
             <section className="rounded-[2rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-6 shadow-[var(--app-shadow)]">
               <p className="font-[family-name:var(--font-mono)] text-xs uppercase tracking-[0.28em] text-[var(--app-muted)]">
-                Next up
+                Calendar sync
               </p>
               <ul className="mt-4 space-y-3 text-sm leading-6 text-[var(--app-muted)]">
                 <li>
@@ -413,10 +344,12 @@ function AdminSitePage() {
                     ? "Live ICS import"
                     : "Sample fallback"}
                 </li>
-                <li>Warnings: {data.calendarData.warnings.length}</li>
-                <li>Unknown parses: {data.unknownInterpretationCount}</li>
-                <li>Share-link management</li>
-                <li>Request triage and approval</li>
+                {data.diagnostics && (
+                  <>
+                    <li>Warnings: {data.calendarData.warnings.length}</li>
+                    <li>Unknown parses: {data.diagnostics.unknownCount}</li>
+                  </>
+                )}
               </ul>
 
               <form
@@ -443,241 +376,147 @@ function AdminSitePage() {
               </form>
             </section>
 
-            <section className="rounded-[2rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-6 shadow-[var(--app-shadow)]">
-              <p className="font-[family-name:var(--font-mono)] text-xs uppercase tracking-[0.28em] text-[var(--app-muted)]">
-                Account security
-              </p>
-              <h2 className="mt-3 text-xl font-semibold">Change password</h2>
-              <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">
-                Updates the admin password and revokes other active admin
-                sessions.
-              </p>
-              <div className="mt-4">
-                <Notice kind="error" message={passwordFormError} />
-                <Notice kind="info" message={passwordMessage} />
-              </div>
-
-              <form
-                action={`/admin/${data.site.id}/password`}
-                method="post"
-                className="mt-5 space-y-4"
-                onSubmit={handlePasswordChangeSubmit}
-              >
-                <div>
-                  <Label htmlFor="currentPassword" className="mb-2">
-                    Current password
-                  </Label>
-                  <Input
-                    aria-describedby={
-                      currentPasswordError ? "currentPasswordError" : undefined
-                    }
-                    aria-invalid={currentPasswordError ? true : undefined}
-                    autoComplete="current-password"
-                    className="h-auto rounded-2xl border-[color:var(--app-card-border)] bg-white/90 px-4 py-3 text-base focus-visible:border-[color:var(--app-accent)]"
-                    id="currentPassword"
-                    name="currentPassword"
-                    required
-                    type="password"
-                  />
-                  {currentPasswordError ? (
-                    <p
-                      id="currentPasswordError"
-                      className="mt-2 text-sm font-medium text-[color:var(--app-danger)]"
-                    >
-                      {currentPasswordError}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <Label htmlFor="newPassword" className="mb-2">
-                    New password
-                  </Label>
-                  <Input
-                    aria-describedby={
-                      newPasswordError ? "newPasswordError" : undefined
-                    }
-                    aria-invalid={newPasswordError ? true : undefined}
-                    onInput={(event) => {
-                      const confirmNewPassword =
-                        event.currentTarget.form?.elements.namedItem(
-                          "confirmNewPassword",
-                        );
-
-                      if (confirmNewPassword instanceof HTMLInputElement) {
-                        confirmNewPassword.setCustomValidity("");
-                      }
-
-                      setClientPasswordError(undefined);
-                    }}
-                    autoComplete="new-password"
-                    className="h-auto rounded-2xl border-[color:var(--app-card-border)] bg-white/90 px-4 py-3 text-base focus-visible:border-[color:var(--app-accent)]"
-                    id="newPassword"
-                    minLength={10}
-                    name="newPassword"
-                    required
-                    type="password"
-                  />
-                  {newPasswordError ? (
-                    <p
-                      id="newPasswordError"
-                      className="mt-2 text-sm font-medium text-[color:var(--app-danger)]"
-                    >
-                      {newPasswordError}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <Label htmlFor="confirmNewPassword" className="mb-2">
-                    Confirm new password
-                  </Label>
-                  <Input
-                    aria-describedby={
-                      confirmNewPasswordError
-                        ? "confirmNewPasswordError"
-                        : undefined
-                    }
-                    aria-invalid={confirmNewPasswordError ? true : undefined}
-                    autoComplete="new-password"
-                    className="h-auto rounded-2xl border-[color:var(--app-card-border)] bg-white/90 px-4 py-3 text-base focus-visible:border-[color:var(--app-accent)]"
-                    id="confirmNewPassword"
-                    minLength={10}
-                    name="confirmNewPassword"
-                    onInput={(event) => {
-                      event.currentTarget.setCustomValidity("");
-                      setClientPasswordError(undefined);
-                    }}
-                    required
-                    type="password"
-                  />
-                  {confirmNewPasswordError ? (
-                    <p
-                      id="confirmNewPasswordError"
-                      className="mt-2 text-sm font-medium text-[color:var(--app-danger)]"
-                    >
-                      {confirmNewPasswordError}
-                    </p>
-                  ) : null}
-                </div>
-
-                <Button
-                  type="submit"
-                  variant="outline"
-                  className="h-auto rounded-full border-[color:var(--app-card-border)] bg-white/75 px-4 py-2 text-sm font-semibold"
-                >
-                  Change password
-                </Button>
-              </form>
-            </section>
+            <AdminPasswordForm
+              action={`/admin/${data.site.id}/password`}
+              passwordError={passwordError}
+              passwordErrorField={passwordErrorField}
+              passwordMessage={passwordMessage}
+            />
           </aside>
         </div>
 
-        <section className="rounded-[2rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-6 shadow-[var(--app-shadow)] sm:p-8">
-          <p className="font-[family-name:var(--font-mono)] text-xs uppercase tracking-[0.28em] text-[var(--app-muted)]">
-            Imported events
-          </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.05em]">
-            ICS parser diagnostics
-          </h2>
-          <p className="mt-4 max-w-3xl text-base leading-7 text-[var(--app-muted)]">
-            This list shows the raw imported event titles and how the parser is
-            interpreting them right now. Timed events can also appear here when
-            they are shown as same-day viewer notes.
-          </p>
-
-          <div className="mt-8 space-y-3">
-            {data.interpretationRows.length === 0 ? (
-              <div className="rounded-[1.5rem] border border-dashed border-[color:var(--app-card-border)] bg-white/40 px-5 py-6 text-sm text-[var(--app-muted)]">
-                No imported events are available yet.
-              </div>
-            ) : (
-              <div className="max-h-[48rem] space-y-3 overflow-y-auto pr-1">
-                {data.interpretationRows.map(({ parsed, raw }) => {
-                  const parsedFieldRows = buildParsedFieldRows(
-                    parsed,
-                    data.houseConfig,
-                    raw,
-                  );
-
-                  return (
-                    <article
-                      key={raw.id}
-                      className="rounded-[1.5rem] border border-[color:var(--app-card-border)] bg-white/60 p-5"
-                    >
-                      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                        <div className="min-w-0">
-                          <p className="font-semibold break-words">
-                            {raw.title}
-                          </p>
-                          <p className="mt-1 text-sm text-[var(--app-muted)]">
-                            {formatEventRange(raw, data.houseConfig.timezone)}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2 text-xs">
-                          {[
-                            raw.allDay ? "all-day" : "timed",
-                            parsed.type,
-                            parsed.scope,
-                            parsed.visibility,
-                            formatConfidence(parsed.confidence),
-                          ].map((label) => (
-                            <span
-                              key={label}
-                              className="rounded-full bg-stone-100 px-2.5 py-1 font-medium text-stone-700"
-                            >
-                              {label}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="mt-5 grid gap-4 lg:grid-cols-2">
-                        <div className="rounded-2xl border border-[color:var(--app-card-border)] bg-white/55 px-4 py-3">
-                          <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.24em] text-[var(--app-muted)]">
-                            Interpretation
-                          </p>
-                          <p className="mt-2 text-sm leading-6 text-[var(--app-foreground)]">
-                            {describeInterpretation(
-                              parsed,
-                              data.houseConfig,
-                              raw,
-                            )}
-                          </p>
-                          <p className="mt-2 text-sm text-[var(--app-muted)]">
-                            Normalized title: {parsed.normalizedTitle}
-                          </p>
-                        </div>
-
-                        <div className="rounded-2xl border border-[color:var(--app-card-border)] bg-white/55 px-4 py-3">
-                          <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.24em] text-[var(--app-muted)]">
-                            Parsed fields
-                          </p>
-                          <dl className="mt-2 grid gap-2 text-sm">
-                            {parsedFieldRows.map((row) => (
-                              <div
-                                key={row.label}
-                                className="grid gap-0.5 sm:grid-cols-[11rem_minmax(0,1fr)]"
-                              >
-                                <dt className="text-[var(--app-muted)]">
-                                  {row.label}
-                                </dt>
-                                <dd className="font-medium text-[var(--app-foreground)]">
-                                  {row.value}
-                                </dd>
-                              </div>
-                            ))}
-                          </dl>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+        {!data.isOwner && (
+          <div className="space-y-3">
+            {!data.feedsComplete && (
+              <p
+                role="status"
+                className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+              >
+                Some calendar data is unavailable. Availability marked unknown
+                could not be confirmed.
+              </p>
             )}
+            <Calendar
+              key={data.site.id}
+              days={data.availability}
+              houseName={data.site.houseName}
+              timezone={data.house.timezone}
+              requestEnabled={false}
+              timedNotes={{ showTime: false, textSource: "title" }}
+            />
           </div>
-        </section>
+        )}
+
+        {diagnostics && (
+          <section className="rounded-[2rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-6 shadow-[var(--app-shadow)] sm:p-8">
+            <p className="font-[family-name:var(--font-mono)] text-xs uppercase tracking-[0.28em] text-[var(--app-muted)]">
+              Imported events
+            </p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-[-0.05em]">
+              ICS parser diagnostics
+            </h2>
+            <p className="mt-4 max-w-3xl text-base leading-7 text-[var(--app-muted)]">
+              This list shows the raw imported event titles and how the parser
+              is interpreting them right now. Timed events can also appear here
+              when they are shown as same-day viewer notes.
+            </p>
+
+            <div className="mt-8 space-y-3">
+              {diagnostics.interpretationRows.length === 0 ? (
+                <div className="rounded-[1.5rem] border border-dashed border-[color:var(--app-card-border)] bg-white/40 px-5 py-6 text-sm text-[var(--app-muted)]">
+                  No imported events are available yet.
+                </div>
+              ) : (
+                <div className="max-h-[48rem] space-y-3 overflow-y-auto pr-1">
+                  {diagnostics.interpretationRows.map(({ parsed, raw }) => {
+                    const parsedFieldRows = buildParsedFieldRows(
+                      parsed,
+                      diagnostics.houseConfig,
+                      raw,
+                    );
+
+                    return (
+                      <article
+                        key={raw.id}
+                        className="rounded-[1.5rem] border border-[color:var(--app-card-border)] bg-white/60 p-5"
+                      >
+                        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                          <div className="min-w-0">
+                            <p className="font-semibold break-words">
+                              {raw.title}
+                            </p>
+                            <p className="mt-1 text-sm text-[var(--app-muted)]">
+                              {formatEventRange(
+                                raw,
+                                diagnostics.houseConfig.timezone,
+                              )}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2 text-xs">
+                            {[
+                              raw.allDay ? "all-day" : "timed",
+                              parsed.type,
+                              parsed.scope,
+                              parsed.visibility,
+                              formatConfidence(parsed.confidence),
+                            ].map((label) => (
+                              <span
+                                key={label}
+                                className="rounded-full bg-stone-100 px-2.5 py-1 font-medium text-stone-700"
+                              >
+                                {label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                          <div className="rounded-2xl border border-[color:var(--app-card-border)] bg-white/55 px-4 py-3">
+                            <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.24em] text-[var(--app-muted)]">
+                              Interpretation
+                            </p>
+                            <p className="mt-2 text-sm leading-6 text-[var(--app-foreground)]">
+                              {describeInterpretation(
+                                parsed,
+                                diagnostics.houseConfig,
+                                raw,
+                              )}
+                            </p>
+                            <p className="mt-2 text-sm text-[var(--app-muted)]">
+                              Normalized title: {parsed.normalizedTitle}
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl border border-[color:var(--app-card-border)] bg-white/55 px-4 py-3">
+                            <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.24em] text-[var(--app-muted)]">
+                              Parsed fields
+                            </p>
+                            <dl className="mt-2 grid gap-2 text-sm">
+                              {parsedFieldRows.map((row) => (
+                                <div
+                                  key={row.label}
+                                  className="grid gap-0.5 sm:grid-cols-[11rem_minmax(0,1fr)]"
+                                >
+                                  <dt className="text-[var(--app-muted)]">
+                                    {row.label}
+                                  </dt>
+                                  <dd className="font-medium text-[var(--app-foreground)]">
+                                    {row.value}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
       </div>
     </main>
   );

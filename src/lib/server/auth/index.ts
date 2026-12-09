@@ -3,7 +3,12 @@ import { and, count, eq, gt, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { AdminSecurityConfig } from "@/lib/config/config";
 import { getDb, getSql } from "../db";
-import { adminBootstrapCodes, adminSessions, adminUsers } from "../db-schema";
+import {
+  type AdminRole,
+  adminBootstrapCodes,
+  adminSessions,
+  adminUsers,
+} from "../db-schema";
 import { serverEnv } from "../env";
 import { appendSetCookie, readCookie, serializeCookie } from "../http-cookies";
 import {
@@ -59,7 +64,13 @@ export type AdminSession = {
   userId: number;
 };
 
-export type CurrentAdminSession = Omit<AdminSession, "token">;
+export type AdminAccess = {
+  role: AdminRole;
+  allHouses: boolean;
+  siteIds: string[];
+};
+
+export type CurrentAdminSession = Omit<AdminSession, "token"> & AdminAccess;
 
 type AdminAuthState = {
   adminEmail: string | null;
@@ -69,7 +80,7 @@ type AdminAuthState = {
   session: CurrentAdminSession | null;
 };
 
-type AuthActionResult =
+type AuthActionResult<Session extends AdminSession = AdminSession> =
   | {
       challengeRequired?: boolean;
       error: string;
@@ -77,7 +88,7 @@ type AuthActionResult =
     }
   | {
       ok: true;
-      session: AdminSession;
+      session: Session;
     };
 
 type DirectBootstrapResult =
@@ -120,7 +131,7 @@ type AuthDbWriter = Pick<AuthDb, "insert">;
 let schemaReadyPromise: Promise<void> | undefined;
 let dummyPasswordHash: string | undefined;
 
-function normalizeEmail(email: string): string {
+export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
@@ -210,7 +221,7 @@ function isUserFacingAuthError(error: unknown): error is Error & {
   );
 }
 
-async function ensureAuthSchema(): Promise<void> {
+export async function ensureAuthSchema(): Promise<void> {
   if (!schemaReadyPromise) {
     schemaReadyPromise = (async () => {
       const sql = getSql();
@@ -220,14 +231,44 @@ async function ensureAuthSchema(): Promise<void> {
           id integer primary key generated always as identity,
           email text not null unique,
           password_hash text not null,
+          role text not null default 'house_admin'
+            constraint admin_users_role_check check (role in ('owner', 'house_admin')),
+          all_houses boolean not null default false,
+          site_ids text[] not null default '{}',
+          revoked_at timestamptz,
           created_at timestamptz not null default now(),
           updated_at timestamptz not null default now()
         )
       `;
 
       await sql`
-        create unique index if not exists admin_users_singleton_idx
-        on admin_users ((true))
+        create unique index if not exists admin_users_owner_idx
+        on admin_users (role) where role = 'owner'
+      `;
+
+      await sql`
+        create table if not exists admin_invitations (
+          id integer primary key generated always as identity,
+          email text not null unique,
+          token_hash text not null unique,
+          all_houses boolean not null default false,
+          site_ids text[] not null default '{}',
+          expires_at timestamptz not null
+        )
+      `;
+
+      await sql`
+        create table if not exists delegated_calendar_writes (
+          user_id integer not null references admin_users(id),
+          site_id text not null,
+          event_id text not null,
+          calendar_id text not null,
+          payload_hash text not null,
+          confirmed_at timestamptz,
+          created_at timestamptz not null default now(),
+          constraint delegated_calendar_writes_pk
+            primary key (site_id, calendar_id, event_id, user_id, payload_hash)
+        )
       `;
 
       await sql`
@@ -272,7 +313,10 @@ async function ensureAuthSchema(): Promise<void> {
 async function getAdminCount(): Promise<number> {
   await ensureAuthSchema();
   const db = getDb();
-  const [row] = await db.select({ value: count() }).from(adminUsers);
+  const [row] = await db
+    .select({ value: count() })
+    .from(adminUsers)
+    .where(eq(adminUsers.role, "owner"));
 
   return row?.value ?? 0;
 }
@@ -283,7 +327,7 @@ async function getAdminEmail(): Promise<string | null> {
   const [row] = await db
     .select({ email: adminUsers.email })
     .from(adminUsers)
-    .orderBy(adminUsers.id)
+    .where(eq(adminUsers.role, "owner"))
     .limit(1);
 
   return row?.email ?? null;
@@ -410,6 +454,9 @@ export async function getCurrentAdminSession(
       email: adminUsers.email,
       expiresAt: adminSessions.expiresAt,
       userId: adminSessions.userId,
+      role: adminUsers.role,
+      allHouses: adminUsers.allHouses,
+      siteIds: adminUsers.siteIds,
     })
     .from(adminSessions)
     .innerJoin(adminUsers, eq(adminUsers.id, adminSessions.userId))
@@ -417,6 +464,7 @@ export async function getCurrentAdminSession(
       and(
         eq(adminSessions.tokenHash, hashSessionToken(token)),
         gt(adminSessions.expiresAt, new Date()),
+        isNull(adminUsers.revokedAt),
       ),
     )
     .limit(1);
@@ -430,11 +478,7 @@ export async function getCurrentAdminSession(
     .set({ lastSeenAt: new Date() })
     .where(eq(adminSessions.tokenHash, hashSessionToken(token)));
 
-  return {
-    email: row.email,
-    expiresAt: row.expiresAt,
-    userId: row.userId,
-  };
+  return row;
 }
 
 export async function getAdminAuthState(): Promise<AdminAuthState> {
@@ -520,6 +564,7 @@ export async function bootstrapAdmin(input: {
         .values({
           email,
           passwordHash,
+          role: "owner",
         })
         .returning({ email: adminUsers.email, id: adminUsers.id });
 
@@ -555,7 +600,7 @@ export async function loginAdmin(input: {
   email: string;
   password: string;
   request?: Request;
-}): Promise<AuthActionResult> {
+}): Promise<AuthActionResult<AdminSession & AdminAccess>> {
   if (!serverEnv.DATABASE_URL) {
     return { error: "DATABASE_URL is not configured.", ok: false };
   }
@@ -614,7 +659,7 @@ export async function loginAdmin(input: {
       passwordHash: adminUsers.passwordHash,
     })
     .from(adminUsers)
-    .where(eq(adminUsers.email, email))
+    .where(and(eq(adminUsers.email, email), isNull(adminUsers.revokedAt)))
     .limit(1);
 
   const passwordMatches = verifyPassword(
@@ -647,10 +692,29 @@ export async function loginAdmin(input: {
     });
   }
 
-  return {
-    ok: true,
-    session: await createAdminSession(user.id, user.email),
-  };
+  const session = await db.transaction(async (tx) => {
+    const [active] = await tx
+      .select({
+        role: adminUsers.role,
+        allHouses: adminUsers.allHouses,
+        siteIds: adminUsers.siteIds,
+      })
+      .from(adminUsers)
+      .where(
+        and(
+          eq(adminUsers.id, user.id),
+          eq(adminUsers.passwordHash, user.passwordHash),
+          isNull(adminUsers.revokedAt),
+        ),
+      )
+      .for("update");
+    return active
+      ? { ...(await createAdminSession(user.id, user.email, tx)), ...active }
+      : null;
+  });
+  return session
+    ? { ok: true, session }
+    : { error: "Email or password is incorrect.", ok: false };
 }
 
 export async function createBootstrapCode(): Promise<{
@@ -720,6 +784,7 @@ export async function bootstrapAdminForDevelopment(input: {
       .values({
         email,
         passwordHash,
+        role: "owner",
       })
       .returning({ email: adminUsers.email });
 
@@ -778,19 +843,12 @@ export async function resetAdminPassword(input: {
           id: adminUsers.id,
         })
         .from(adminUsers)
-        .orderBy(adminUsers.id)
-        .limit(1);
+        .where(and(eq(adminUsers.email, email), isNull(adminUsers.revokedAt)))
+        .limit(1)
+        .for("update");
 
       if (!user) {
-        throw new Error(
-          "No admin user exists yet. Use the bootstrap flow first.",
-        );
-      }
-
-      if (user.email !== email) {
-        throw new Error(
-          "Provided email does not match the existing admin user.",
-        );
+        throw new Error("No active admin account matches that email.");
       }
 
       await transactionDb
@@ -799,7 +857,7 @@ export async function resetAdminPassword(input: {
           passwordHash,
           updatedAt: new Date(),
         })
-        .where(eq(adminUsers.id, user.id));
+        .where(and(eq(adminUsers.id, user.id), isNull(adminUsers.revokedAt)));
 
       const revokedSessions = await transactionDb
         .delete(adminSessions)
@@ -884,6 +942,7 @@ export async function changeAdminPassword(input: {
         and(
           eq(adminSessions.tokenHash, currentSessionTokenHash),
           gt(adminSessions.expiresAt, new Date()),
+          isNull(adminUsers.revokedAt),
         ),
       )
       .limit(1);
@@ -949,6 +1008,7 @@ export async function changeAdminPassword(input: {
           and(
             eq(adminUsers.id, user.id),
             eq(adminUsers.passwordHash, user.passwordHash),
+            isNull(adminUsers.revokedAt),
           ),
         )
         .returning({ id: adminUsers.id });

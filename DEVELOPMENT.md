@@ -209,7 +209,9 @@ Generate a Drizzle migration from schema changes:
 bun run db:generate
 ```
 
-Push schema changes directly to the database:
+For a pre-existing single-admin database, follow the [deployment migration
+steps](DEPLOYMENT.md#upgrade-existing-deployments-for-house-admins) to preserve
+the Owner role. On a fresh local database, push the schema directly.
 
 ```bash
 bun run db:push
@@ -230,13 +232,13 @@ Generate a one-time bootstrap code:
 bun run admin:bootstrap-code
 ```
 
-Create a local-only admin account without using the setup page:
+Create a local-only Owner account without using the setup page:
 
 ```bash
 bun run admin:bootstrap-dev -- --email owner@example.com --password 'correct horse battery staple'
 ```
 
-Reset the existing admin password and revoke all admin sessions:
+Reset an admin password by email and revoke that account’s sessions:
 
 ```bash
 bun run admin:reset-password -- --email owner@example.com --password 'new strong password'
@@ -244,16 +246,21 @@ bun run admin:reset-password -- --email owner@example.com --password 'new strong
 
 When you are already signed in, you can also change the admin password from the
 selected house admin page. The in-app flow requires the current password,
-stores a new password hash, revokes other admin sessions, and keeps the current
-browser signed in with a replacement session.
+stores a new password hash, revokes the account’s other sessions, and keeps the
+current browser signed in with a replacement session.
 
 Minimal local setup flow:
 
 1. Run `bun run db:start`
 2. Run `bun run admin:bootstrap-code`
 3. Open `/admin/setup`
-4. Create the single admin account
+4. Create the Owner account
 5. Use `/admin/login` for normal password login afterward
+6. Open **Manage admins** to invite a test account with one or more houses
+
+See the deployment guide for the operator command that reconciles delegated
+Google Calendar writes after an interrupted request.
+[Reconcile delegated Calendar writes](DEPLOYMENT.md#reconcile-delegated-calendar-writes)
 
 Admin login protection policy belongs in app config, so template users can see
 and change it without touching code:

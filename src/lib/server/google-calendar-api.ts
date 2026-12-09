@@ -1,11 +1,19 @@
 import { z } from "zod";
 import { loadSiteConfig } from "./app-config";
 import { getCurrentAdminSession } from "./auth";
+import { canAccessHouse } from "./auth/access";
 import { invalidateCalendarData } from "./calendar-data";
 import {
-  calendarEventInput,
+  confirmDelegatedWrite,
+  recordDelegatedWriteIntent,
+} from "./google-calendar-audit";
+import {
+  calendarEventId,
   insertGoogleEvent,
   makeGoogleEvent,
+  replayGoogleEvent,
+  resolveCalendarEventInput,
+  structuredStayFingerprint,
 } from "./google-calendar-events";
 import { getGoogleAccessToken } from "./google-calendar-oauth";
 import {
@@ -55,6 +63,7 @@ export async function createCalendarEvent(request: Request, siteId: string) {
     const settings = getGoogleOAuthSettings();
     const site = await loadSiteConfig(siteId);
     const target = site ? getGoogleWriteTarget(site) : null;
+    let delegatedUserId: number | undefined;
     if (authorization !== null) {
       if (!matchesCalendarApiToken(authorization, target?.apiToken)) {
         return failure(
@@ -73,6 +82,10 @@ export async function createCalendarEvent(request: Request, siteId: string) {
           "unauthorized",
           "Sign in as admin to create events.",
         );
+      if (!site || !canAccessHouse(session, siteId)) {
+        return failure(404, "site_not_found", "House not found.");
+      }
+      if (session.role === "house_admin") delegatedUserId = session.userId;
       if (settings && request.headers.get("Origin") !== settings.origin) {
         return failure(
           403,
@@ -113,8 +126,17 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
 
-    const input = calendarEventInput.safeParse(await readEventBody(request));
-    if (!input.success) {
+    const { input, structured } = resolveCalendarEventInput(
+      await readEventBody(request),
+      site,
+    );
+    const invalidStay = () =>
+      failure(
+        400,
+        "invalid_event",
+        "Select a valid accommodation and date range, or try a different guest name.",
+      );
+    if (!input.success && !structured) {
       return failure(
         400,
         "invalid_event",
@@ -122,8 +144,22 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
 
+    if (
+      delegatedUserId !== undefined &&
+      !structured &&
+      input.success &&
+      "startDate" in input.data
+    ) {
+      return failure(
+        403,
+        "structured_stay_required",
+        "Use the stay form to create all-day stays.",
+      );
+    }
+
     const accessToken = await getGoogleAccessToken(settings);
     if (!accessToken) {
+      if (!input.success) return invalidStay();
       return failure(
         409,
         "google_reconnect_required",
@@ -131,11 +167,37 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
 
-    const result = await insertGoogleEvent({
-      accessToken,
-      calendarId: target.calendarId,
-      event: makeGoogleEvent(site, idempotencyKey.data, input.data),
-    });
+    const { calendarId } = target;
+    let result: Awaited<
+      ReturnType<typeof insertGoogleEvent | typeof replayGoogleEvent>
+    >;
+    if (input.success) {
+      const event = makeGoogleEvent(site, idempotencyKey.data, input.data, {
+        structured,
+        delegatedUserId,
+      });
+      if (delegatedUserId !== undefined) {
+        await recordDelegatedWriteIntent({
+          siteId,
+          calendarId,
+          eventId: event.id,
+          userId: delegatedUserId,
+          payloadHash: event.extendedProperties.private.houseCalendarPayload,
+        });
+      }
+      result = await insertGoogleEvent({ accessToken, calendarId, event });
+    } else {
+      if (!structured) return invalidStay();
+      result = await replayGoogleEvent(
+        {
+          accessToken,
+          calendarId,
+          eventId: calendarEventId(siteId, idempotencyKey.data),
+        },
+        structuredStayFingerprint(structured),
+      );
+    }
+    if (result.kind === "missing") return invalidStay();
     if (result.kind === "calendar_access") {
       return failure(
         502,
@@ -151,6 +213,14 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
     invalidateCalendarData(siteId);
+    if (result.delegatedWrite) {
+      await confirmDelegatedWrite({
+        siteId,
+        calendarId,
+        eventId: result.eventId,
+        ...result.delegatedWrite,
+      });
+    }
     return respond(result.kind === "created" ? 201 : 200, {
       eventId: result.eventId,
       eventUrl: result.eventUrl,

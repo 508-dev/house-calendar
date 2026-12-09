@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { SiteConfig } from "@/lib/config/config";
+import { configToHouseConfig, type SiteConfig } from "@/lib/config/config";
+import { buildStayTitle } from "@/lib/house/stay-form";
 import { googleEventsUrl, googleFetch } from "./google-calendar-settings";
 
 const eventFields = {
@@ -26,6 +27,42 @@ export const calendarEventInput = z
     if ("startDate" in event) return event.checkoutDate > event.startDate;
     return Date.parse(event.endDateTime) > Date.parse(event.startDateTime);
   });
+
+const structuredStayInput = z
+  .strictObject({
+    startDate: z.iso.date(),
+    checkoutDate: z.iso.date(),
+    description: eventFields.description,
+    stay: z.strictObject({
+      guestName: z.string().max(200),
+      target: z.discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("room"), roomId: z.string().min(1) }),
+        z.strictObject({ kind: z.literal("house") }),
+        z.strictObject({ kind: z.literal("unassigned") }),
+      ]),
+    }),
+  })
+  .refine(({ startDate, checkoutDate }) => checkoutDate > startDate);
+
+type StructuredStayInput = z.output<typeof structuredStayInput>;
+
+export function resolveCalendarEventInput(body: unknown, site: SiteConfig) {
+  const structured = structuredStayInput.safeParse(body);
+  if (!structured.success) {
+    return { input: calendarEventInput.safeParse(body), structured: undefined };
+  }
+
+  const { stay, ...dates } = structured.data;
+  const title = buildStayTitle(
+    stay.guestName,
+    stay.target,
+    configToHouseConfig(site),
+  );
+  return {
+    input: calendarEventInput.safeParse({ ...dates, title }),
+    structured: structured.data,
+  };
+}
 
 type CalendarEventInput = z.output<typeof calendarEventInput>;
 type EndDateMode = SiteConfig["calendarInterpretation"]["allDayEndDateMode"];
@@ -62,22 +99,57 @@ function eventPayload(event: CalendarEventInput, endDateMode: EndDateMode) {
   };
 }
 
+function fingerprint(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+export function calendarEventId(siteId: string, key: string): string {
+  return fingerprint([siteId, key.toLowerCase()]);
+}
+
+export function structuredStayFingerprint({
+  startDate,
+  checkoutDate,
+  description,
+  stay,
+}: StructuredStayInput): string {
+  const { target } = stay;
+  return fingerprint([
+    "structured_stay",
+    startDate,
+    checkoutDate,
+    description || "",
+    stay.guestName,
+    target.kind,
+    target.kind === "room" ? target.roomId : null,
+  ]);
+}
+
 export function makeGoogleEvent(
   site: SiteConfig,
   idempotencyKey: string,
   input: CalendarEventInput,
+  {
+    delegatedUserId,
+    structured,
+  }: { delegatedUserId?: number; structured?: StructuredStayInput } = {},
 ) {
   const event = eventPayload(
     input,
     site.calendarInterpretation.allDayEndDateMode,
   );
-  const hash = (value: string) =>
-    createHash("sha256").update(value).digest("hex");
   return {
     ...event,
-    id: hash(JSON.stringify([site.site.id, idempotencyKey.toLowerCase()])),
+    id: calendarEventId(site.site.id, idempotencyKey),
     extendedProperties: {
-      private: { houseCalendarPayload: hash(JSON.stringify(event)) },
+      private: {
+        houseCalendarPayload: structured
+          ? structuredStayFingerprint(structured)
+          : fingerprint(event),
+        ...(delegatedUserId === undefined
+          ? {}
+          : { houseCalendarAdmin: String(delegatedUserId) }),
+      },
     },
   };
 }
@@ -106,6 +178,61 @@ function eventLink(link: string | undefined): string | null {
   return null;
 }
 
+function eventResult(
+  event: z.output<typeof googleEventResponse>,
+  properties = event.extendedProperties?.private,
+) {
+  const actor = properties?.houseCalendarAdmin;
+  const payloadHash = properties?.houseCalendarPayload;
+  return {
+    eventId: event.id,
+    eventUrl: eventLink(event.htmlLink),
+    ...(actor &&
+    /^[1-9][0-9]{0,9}$/.test(actor) &&
+    Number(actor) <= 2_147_483_647 &&
+    payloadHash
+      ? { delegatedWrite: { userId: Number(actor), payloadHash } }
+      : {}),
+  };
+}
+
+type GoogleEventLookup = {
+  accessToken: string;
+  calendarId: string;
+  eventId: string;
+};
+
+export async function readGoogleEvent({
+  accessToken,
+  calendarId,
+  eventId,
+}: GoogleEventLookup) {
+  const url = googleEventsUrl(calendarId);
+  url.pathname += `/${encodeURIComponent(eventId)}`;
+  const response = await googleFetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (response.status === 404 || response.status === 410) return null;
+  if (!response.ok) throw new Error("Google event lookup failed.");
+  const existing = googleEventResponse.parse(await response.json());
+  if (existing.id !== eventId) throw new Error("Unexpected Google event ID.");
+  return existing;
+}
+
+export async function replayGoogleEvent(
+  lookup: GoogleEventLookup,
+  payloadHash: string,
+) {
+  const existing = await readGoogleEvent(lookup);
+  if (!existing) return { kind: "missing" } as const;
+  if (
+    existing.status === "cancelled" ||
+    existing.extendedProperties?.private?.houseCalendarPayload !== payloadHash
+  )
+    return { kind: "conflict" } as const;
+  return { kind: "replayed", ...eventResult(existing) } as const;
+}
+
 export async function insertGoogleEvent({
   accessToken,
   calendarId,
@@ -116,37 +243,30 @@ export async function insertGoogleEvent({
   event: ReturnType<typeof makeGoogleEvent>;
 }) {
   const url = googleEventsUrl(calendarId);
-  const headers = { Authorization: `Bearer ${accessToken}` };
   const insertion = await googleFetch(url, {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify(event),
   });
   if (insertion.status === 403 || insertion.status === 404) {
     return { kind: "calendar_access" } as const;
   }
-
-  const replay = insertion.status === 409;
-  if (replay) url.pathname += `/${event.id}`;
-  const response = replay ? await googleFetch(url, { headers }) : insertion;
-  if (replay && (response.status === 404 || response.status === 410)) {
-    return { kind: "conflict" } as const;
+  if (insertion.status === 409) {
+    const result = await replayGoogleEvent(
+      { accessToken, calendarId, eventId: event.id },
+      event.extendedProperties.private.houseCalendarPayload,
+    );
+    return result.kind === "missing" ? ({ kind: "conflict" } as const) : result;
   }
-  if (!response.ok) throw new Error("Google event request failed.");
+  if (!insertion.ok) throw new Error("Google event request failed.");
 
-  const existing = googleEventResponse.parse(await response.json());
-  if (existing.id !== event.id) throw new Error("Unexpected Google event ID.");
-  if (
-    replay &&
-    (existing.status === "cancelled" ||
-      existing.extendedProperties?.private?.houseCalendarPayload !==
-        event.extendedProperties.private.houseCalendarPayload)
-  ) {
-    return { kind: "conflict" } as const;
-  }
+  const created = googleEventResponse.parse(await insertion.json());
+  if (created.id !== event.id) throw new Error("Unexpected Google event ID.");
   return {
-    kind: replay ? "replayed" : "created",
-    eventId: existing.id,
-    eventUrl: eventLink(existing.htmlLink),
+    kind: "created",
+    ...eventResult(created, event.extendedProperties.private),
   } as const;
 }

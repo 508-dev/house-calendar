@@ -43,7 +43,8 @@ function oauthError(message: string, status: number) {
 async function getBrowserAdminSession(request: Request) {
   const cookie = request.headers.get("Cookie");
   const session = await getCurrentAdminSession(cookie);
-  return session ? getAdminSessionToken(cookie) : undefined;
+  if (!session) return null;
+  return session.role === "owner" ? getAdminSessionToken(cookie) : false;
 }
 
 export async function updateGoogleConnection(
@@ -53,6 +54,7 @@ export async function updateGoogleConnection(
 ) {
   try {
     const sessionToken = await getBrowserAdminSession(request);
+    if (sessionToken === false) return oauthError("Not found.", 404);
     if (!sessionToken) return oauthRedirect("/admin/login");
     const settings = getGoogleOAuthSettings();
     if (!settings) return adminRedirect(siteId, "unavailable");
@@ -82,11 +84,11 @@ export async function updateGoogleConnection(
 export async function handleGoogleCalendarCallback(request: Request) {
   let siteId: string | undefined;
   try {
+    const sessionToken = await getBrowserAdminSession(request);
+    if (sessionToken === false) return oauthError("Not found.", 404);
+    if (!sessionToken) return oauthRedirect("/admin/login");
     const settings = getGoogleOAuthSettings();
     if (!settings) return oauthError("Google Calendar is unavailable.", 503);
-
-    const sessionToken = await getBrowserAdminSession(request);
-    if (!sessionToken) return oauthRedirect("/admin/login");
     const query = new URL(request.url).searchParams;
     const state = query.get("state");
     if (!state || !/^[A-Za-z0-9_-]{43}$/.test(state)) {
@@ -129,7 +131,10 @@ export async function handleGoogleCalendarCallback(request: Request) {
   }
 }
 
-export async function getGoogleCalendarAdminData(site: SiteConfig) {
+export async function getGoogleCalendarAdminData(
+  site: SiteConfig,
+  isOwner: boolean,
+) {
   if (!site.googleCalendarWrite) return null;
   const settings = getGoogleOAuthSettings();
   const target = getGoogleWriteTarget(site);
@@ -140,12 +145,12 @@ export async function getGoogleCalendarAdminData(site: SiteConfig) {
     if (!target) {
       return {
         status: "unavailable" as const,
-        canDisconnect: status !== "disconnected",
+        canDisconnect: isOwner && status !== "disconnected",
       };
     }
     return {
       status,
-      sourceLabel: target.sourceLabel,
+      sourceLabel: isOwner ? target.sourceLabel : undefined,
       showViewerNotes: site.calendarDisplay.timedNotes.enabled,
       includesCheckoutDay:
         site.calendarInterpretation.allDayEndDateMode === "checkout_day",

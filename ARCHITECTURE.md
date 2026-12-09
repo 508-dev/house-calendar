@@ -67,7 +67,7 @@ What is real today:
 - ICS import for all-day feeds
 - short-lived in-memory ICS cache with manual admin refresh
 - development-only sample fallback when a site imports zero all-day ICS events
-- DB-backed single-tenant admin auth
+- DB-backed owner and house-admin accounts
 - Drizzle-backed auth table schema and queries
 - shadcn/ui installed for reusable controls and overlays
 - docs and local runtime setup
@@ -164,7 +164,7 @@ This keeps frontend iteration fast while still providing a realistic persistence
 
 ### 5. Password-first admin auth
 
-This repo now ships a deliberately small owner-auth model:
+This repo now ships a password-first admin model:
 
 - one-time bootstrap codes stored by hash in Postgres
 - required admin email during setup
@@ -188,9 +188,9 @@ front of the app. The app only trusts a configured client-IP header, because
 headers like `x-forwarded-for` are spoofable when the origin is directly
 reachable.
 
-Owner auth and viewer access are separate systems:
+Admin auth and viewer access are separate systems:
 
-- owner auth proves administrative identity
+- admin auth proves administrative identity and house access
 - viewer access should use signed share links later
 - a temporary shared page password is acceptable for low-friction self-hosted viewer gating across all houses in one deployment
 
@@ -383,11 +383,13 @@ Current auth tables:
 - `admin_users`
 - `admin_sessions`
 - `admin_bootstrap_codes`
+- `admin_invitations`
+- `delegated_calendar_writes`
 
 Current invariants:
 
 - the deployment is single-tenant
-- first setup creates the first and only admin user
+- first setup creates the single Owner account
 - bootstrap codes are short-lived and single-use
 - admin email lives in the database
 - password hashes are stored with scrypt
@@ -404,7 +406,7 @@ Flow:
 1. run `bun run admin:bootstrap-code`
 2. store only the code hash and expiry in Postgres
 3. collect bootstrap code + admin email + admin password
-4. atomically consume the code and create the only admin user
+4. atomically consume the code and create the Owner account
 5. create the admin session
 6. redirect into `/admin`
 
@@ -415,7 +417,7 @@ Use after setup is complete.
 Flow:
 
 1. collect email + password
-2. verify against the single admin user
+2. verify the matching active account by email
 3. create a session row in Postgres
 4. issue an httpOnly session cookie
 
@@ -428,31 +430,62 @@ Flow:
 
 #### `/admin/{siteId}/password`
 
-Use from an authenticated admin page when the owner knows the current password.
+Use from an authorized house page or the admin account page to change your own password.
 
 Flow:
 
 1. collect current password + new password confirmation
 2. verify the current session token and current password
 3. update the stored password hash
-4. revoke existing admin sessions
+4. revoke existing sessions for that account
 5. create a replacement session and issue a new httpOnly cookie
+
+### House grants and invitations
+
+The Owner has access to every house and manages accounts, invitations, raw ICS
+diagnostics, and the deployment-wide Google Calendar connection. A house admin
+can view redacted availability, sync, and create structured stays or timed
+events for their granted houses. Timed viewer notes can be published explicitly
+within those grants. Arbitrary all-day authoring stays with the Owner and the
+existing per-house API bearer tokens.
+
+Postgres stores each account's role and either a set of site IDs or an
+**All houses** grant. The latter resolves against the active config on each
+request and automatically includes new houses. Session checks load the current
+grants from Postgres. Revoking an account invalidates its sessions. Viewer
+authorization remains independent.
+
+The Owner shares a seven-day setup link. Postgres stores only the token hash.
+Accepting an invitation consumes it and creates the house admin in one
+transaction. Regenerating it replaces the hash and restarts the seven-day
+window. Cancelling it removes it immediately.
+
+Admin loaders check the house grant before reading calendar data. House-admin
+payloads include only room labels and derived availability. For structured
+stays, the event endpoint generates and verifies the title against private
+parser rules server-side and fingerprints the submitted stay independently of
+the generated title. Incomplete feeds leave unconfirmed capacity unknown.
+
+The event endpoint records a delegated write attempt in Postgres before
+sending the event to Google. It confirms the matching account, calendar, event ID, and payload
+fingerprint after Google accepts the event. Operators can reconcile pending
+attempts by looking up the stored event IDs with the deployment's Google
+connection, even after the delegate's session has been revoked.
 
 ### Security posture
 
 What this auth slice intentionally does:
 
 - requires a valid unused bootstrap code for first-run setup
-- requires email + password for the owner account
+- requires email and password for each account
 - keeps sessions server-side
-- lets an authenticated owner rotate the admin password without shell access
+- lets an authenticated admin change their own password
 - avoids leaking auth state into checked-in config
 
 What it intentionally does not do yet:
 
 - password reset emails
 - magic-link login
-- multiple admins
 - 2FA
 - rate limiting
 - audit log UI

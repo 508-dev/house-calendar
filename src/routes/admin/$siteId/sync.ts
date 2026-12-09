@@ -7,24 +7,30 @@ export const Route = createFileRoute("/admin/$siteId/sync")({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const { getSiteConfig } = await import("@/lib/config/config");
-        const { loadAppConfig } = await import("@/lib/server/app-config");
+        const { loadSiteConfig } = await import("@/lib/server/app-config");
+        const { canAccessHouse } = await import("@/lib/server/auth/access");
         const { getCurrentAdminSession } = await import("@/lib/server/auth");
         const { refreshCalendarData } = await import(
           "@/lib/server/calendar-data"
         );
-        const appConfig = await loadAppConfig();
-
-        if (!getSiteConfig(appConfig, params.siteId)) {
-          return new Response("Not found", { status: 404 });
-        }
-
         const session = await getCurrentAdminSession(
           request.headers.get("cookie"),
         );
 
         if (!session) {
           return redirectResponse(buildRequestUrl(request, "/admin/login"));
+        }
+
+        if (
+          !canAccessHouse(session, params.siteId) ||
+          !(await loadSiteConfig(params.siteId))
+        ) {
+          return new Response("Not found", { status: 404 });
+        }
+        if (
+          request.headers.get("Origin") !== buildRequestUrl(request, "/").origin
+        ) {
+          return new Response("Forbidden", { status: 403 });
         }
 
         try {

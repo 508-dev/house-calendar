@@ -101,3 +101,7 @@ If the change affects architecture, workflow, or operating assumptions, update t
 - [DEVELOPMENT.md](./DEVELOPMENT.md) for developer workflow
 - [ARCHITECTURE.md](./ARCHITECTURE.md) for system design
 - [AGENTS.md](./AGENTS.md) for agent operating rules
+
+When changing admin routes, verify house grants against a delegated session.
+Check serialized loader data along with the rendered page for raw calendar data
+and private parser configuration.

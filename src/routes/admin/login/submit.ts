@@ -16,7 +16,7 @@ export const Route = createFileRoute("/admin/login/submit")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { getDefaultSiteId } = await import("@/lib/config/config");
+        const { getAdminLanding } = await import("@/lib/server/auth/access");
         const { loadAppConfig } = await import("@/lib/server/app-config");
         const { loginAdmin, setAdminSessionCookie } = await import(
           "@/lib/server/auth"
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/admin/login/submit")({
         }
 
         const response = redirectResponse(
-          buildRequestUrl(request, `/admin/${getDefaultSiteId(appConfig)}`),
+          buildRequestUrl(request, getAdminLanding(appConfig, result.session)),
         );
         setAdminSessionCookie(response, result.session);
         return response;

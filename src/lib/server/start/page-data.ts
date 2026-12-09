@@ -1,5 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestHeader } from "@tanstack/react-start/server";
+import {
+  getRequestHeader,
+  setResponseHeader,
+} from "@tanstack/react-start/server";
 import { z } from "zod";
 import type { AppConfig, SiteConfig } from "@/lib/config/config";
 
@@ -15,8 +18,8 @@ function buildViewerSiteTabs(appConfig: AppConfig) {
   }));
 }
 
-function buildAdminSiteTabs(appConfig: AppConfig) {
-  return appConfig.sites.map((siteConfig: SiteConfig) => ({
+function buildAdminSiteTabs(sites: SiteConfig[]) {
+  return sites.map((siteConfig: SiteConfig) => ({
     href: `/admin/${siteConfig.site.id}`,
     id: siteConfig.site.id,
     label: siteConfig.site.houseName,
@@ -116,7 +119,7 @@ export const getViewerPageData = createServerFn({ method: "GET" })
 
 export const getAdminRedirectData = createServerFn({ method: "GET" }).handler(
   async () => {
-    const { getDefaultSiteId } = await import("@/lib/config/config");
+    const { getAdminLanding } = await import("@/lib/server/auth/access");
     const { loadAppConfig } = await import("@/lib/server/app-config");
     const { getAdminAuthStateForCookieHeader } = await import(
       "@/lib/server/auth"
@@ -134,13 +137,13 @@ export const getAdminRedirectData = createServerFn({ method: "GET" }).handler(
       return { target: "/admin/login" };
     }
 
-    return { target: `/admin/${getDefaultSiteId(appConfig)}` };
+    return { target: getAdminLanding(appConfig, authState.session) };
   },
 );
 
 export const getAdminLoginPageData = createServerFn({ method: "GET" }).handler(
   async () => {
-    const { getDefaultSiteId } = await import("@/lib/config/config");
+    const { getAdminLanding } = await import("@/lib/server/auth/access");
     const { loadAppConfig } = await import("@/lib/server/app-config");
     const { getAdminAuthStateForCookieHeader } = await import(
       "@/lib/server/auth"
@@ -157,7 +160,7 @@ export const getAdminLoginPageData = createServerFn({ method: "GET" }).handler(
     if (authState.session) {
       return {
         kind: "redirect" as const,
-        target: `/admin/${getDefaultSiteId(appConfig)}`,
+        target: getAdminLanding(appConfig, authState.session),
       };
     }
 
@@ -206,6 +209,7 @@ export const getAdminSetupPageData = createServerFn({ method: "GET" }).handler(
 export const getAdminSitePageData = createServerFn({ method: "GET" })
   .inputValidator(z.object({ siteId: z.string().min(1) }))
   .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "private, no-store");
     const { configToHouseConfig, getSiteConfig } = await import(
       "@/lib/config/config"
     );
@@ -214,14 +218,20 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
     const { getAdminAuthStateForCookieHeader } = await import(
       "@/lib/server/auth"
     );
-    const { loadCalendarData } = await import("@/lib/server/calendar-data");
+    const { loadCalendarData, projectAdminAvailability } = await import(
+      "@/lib/server/calendar-data"
+    );
     const [authState, appConfig] = await Promise.all([
       getAdminAuthStateForCookieHeader(getCookieHeader()),
       loadAppConfig(),
     ]);
+    const { canAccessHouse, getAdminHouses } = await import(
+      "@/lib/server/auth/access"
+    );
+    const session = authState.session;
     const siteConfig = getSiteConfig(appConfig, data.siteId);
 
-    if (!siteConfig) {
+    if (!siteConfig || (session && !canAccessHouse(session, data.siteId))) {
       return { kind: "not-found" as const };
     }
 
@@ -229,7 +239,7 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
       return { kind: "redirect" as const, target: "/admin/setup" };
     }
 
-    if (!authState.session) {
+    if (!session) {
       return { kind: "redirect" as const, target: "/admin/login" };
     }
 
@@ -239,38 +249,44 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
     );
     const [calendarData, googleCalendar] = await Promise.all([
       loadCalendarData({ appConfig, houseConfig, siteConfig }),
-      getGoogleCalendarAdminData(siteConfig),
+      getGoogleCalendarAdminData(siteConfig, session.role === "owner"),
     ]);
     const today = currentDateInTimeZone(houseConfig.timezone);
-    const interpretationRows = calendarData.eventInterpretations
-      .filter((row) => row.raw.endDate >= today)
-      .sort((left, right) => {
-        const startComparison = left.raw.startDate.localeCompare(
-          right.raw.startDate,
-        );
+    const isOwner = session.role === "owner";
+    const interpretationRows = isOwner
+      ? calendarData.eventInterpretations
+          .filter((row) => row.raw.endDate >= today)
+          .sort((left, right) => {
+            const startComparison = left.raw.startDate.localeCompare(
+              right.raw.startDate,
+            );
 
-        if (startComparison !== 0) {
-          return startComparison;
-        }
+            if (startComparison !== 0) {
+              return startComparison;
+            }
 
-        const endComparison = left.raw.endDate.localeCompare(right.raw.endDate);
+            const endComparison = left.raw.endDate.localeCompare(
+              right.raw.endDate,
+            );
 
-        if (endComparison !== 0) {
-          return endComparison;
-        }
+            if (endComparison !== 0) {
+              return endComparison;
+            }
 
-        return left.raw.title.localeCompare(right.raw.title);
-      });
+            return left.raw.title.localeCompare(right.raw.title);
+          })
+      : null;
 
     return {
-      authEmail: authState.session.email,
+      authEmail: session.email,
+      isOwner,
       calendarData: {
         cacheTtlMinutes: calendarData.cacheTtlMinutes,
         fetchedAt: calendarData.fetchedAt,
         importedEventCount: calendarData.importedEventCount,
         nextRefreshAt: calendarData.nextRefreshAt,
         source: calendarData.source,
-        warnings: calendarData.warnings,
+        warnings: isOwner ? calendarData.warnings : [],
       },
       googleCalendar,
       stayCalendar:
@@ -290,8 +306,24 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
                   : [],
             }
           : null,
-      houseConfig,
-      interpretationRows,
+      house: {
+        timezone: houseConfig.timezone,
+        rooms: houseConfig.rooms.map(({ id, name }) => ({ id, name })),
+      },
+      availability: projectAdminAvailability(
+        calendarData.availability,
+        calendarData.feedsComplete,
+      ),
+      feedsComplete: calendarData.feedsComplete,
+      diagnostics: interpretationRows
+        ? {
+            houseConfig,
+            interpretationRows,
+            unknownCount: interpretationRows.filter(
+              (row) => row.raw.allDay && row.parsed.type === "unknown",
+            ).length,
+          }
+        : null,
       kind: "ready" as const,
       metadata: {
         title: `${siteConfig.site.branding.title} admin`,
@@ -300,10 +332,7 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
         houseName: siteConfig.site.houseName,
         id: siteConfig.site.id,
       },
-      siteTabs: buildAdminSiteTabs(appConfig),
-      unknownInterpretationCount: interpretationRows.filter(
-        (row) => row.raw.allDay && row.parsed.type === "unknown",
-      ).length,
+      siteTabs: buildAdminSiteTabs(getAdminHouses(appConfig, session)),
     };
   });
 

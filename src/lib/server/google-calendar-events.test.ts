@@ -6,6 +6,9 @@ import {
   calendarEventInput,
   insertGoogleEvent,
   makeGoogleEvent,
+  replayGoogleEvent,
+  resolveCalendarEventInput,
+  structuredStayFingerprint,
 } from "./google-calendar-events";
 import {
   makeGoogleAuthorization,
@@ -56,6 +59,45 @@ END:VCALENDAR`,
     );
     expect(imported.startDate).toBe(allDay.startDate);
     expect(imported.endDate).toBe(allDay.checkoutDate);
+  }
+});
+
+test("constructs structured stay titles from the target house parser", () => {
+  const { startDate, checkoutDate } = allDay;
+  const sameRoom = {
+    startDate,
+    checkoutDate,
+    stay: {
+      guestName: "Guest (nickname)",
+      target: { kind: "room" as const, roomId: "guest-room" },
+    },
+  };
+  const tokyo = resolveCalendarEventInput(sameRoom, standard);
+  expect(tokyo.structured).toEqual(sameRoom);
+  expect(tokyo.input.data?.title).toBe("Guest nickname stays (Guest room)");
+  expect(resolveCalendarEventInput(sameRoom, checkout).input.success).toBe(
+    false,
+  );
+  expect(
+    resolveCalendarEventInput({ ...sameRoom, title: "Override" }, standard)
+      .input.success,
+  ).toBe(false);
+
+  for (const kind of ["house", "unassigned"] as const) {
+    const event = resolveCalendarEventInput(
+      {
+        ...sameRoom,
+        stay: { guestName: "", target: { kind } },
+      },
+      checkout,
+    );
+    expect(event.input.success).toBe(true);
+    if (!event.input.success) throw new Error("Structured stay did not parse.");
+    expect(makeGoogleEvent(checkout, key, event.input.data, event).end).toEqual(
+      {
+        date: "2026-12-07",
+      },
+    );
   }
 });
 
@@ -141,6 +183,97 @@ test("replays an existing Google event only when its payload matches", async () 
       url: `https://www.googleapis.com/calendar/v3/calendars/pilot%40example.test/events/${event.id}`,
     },
   ]);
+});
+
+test("replays structured requests after room-label changes and rejects changed requests", async () => {
+  const body = {
+    startDate: allDay.startDate,
+    checkoutDate: allDay.checkoutDate,
+    stay: {
+      guestName: "Guest",
+      target: { kind: "room", roomId: "guest-room" },
+    },
+  };
+  const renamedSite = {
+    ...standard,
+    rooms: standard.rooms.map((room) =>
+      room.id === "guest-room" ? { ...room, name: "Guest Room" } : room,
+    ),
+  };
+  const original = resolveCalendarEventInput(body, standard);
+  const renamed = resolveCalendarEventInput(body, renamedSite);
+  if (
+    !original.input.success ||
+    !renamed.input.success ||
+    !original.structured
+  ) {
+    throw new Error("Structured stay must validate with both room labels.");
+  }
+  const first = makeGoogleEvent(standard, key, original.input.data, {
+    ...original,
+    delegatedUserId: 13,
+  });
+  const retry = makeGoogleEvent(renamedSite, key, renamed.input.data, renamed);
+  expect(retry.summary).not.toBe(first.summary);
+  expect(retry.extendedProperties.private.houseCalendarPayload).toBe(
+    first.extendedProperties.private.houseCalendarPayload,
+  );
+  globalThis.fetch = (async (_url: URL, init?: RequestInit) => {
+    if (init?.method === "POST") return new Response(null, { status: 409 });
+    return Response.json(first);
+  }) as typeof fetch;
+  const args = {
+    accessToken: "test-access-token",
+    calendarId: "pilot@example.test",
+  };
+
+  expect(await insertGoogleEvent({ ...args, event: retry })).toEqual({
+    kind: "replayed",
+    eventId: first.id,
+    eventUrl: null,
+    delegatedWrite: {
+      userId: 13,
+      payloadHash: first.extendedProperties.private.houseCalendarPayload,
+    },
+  });
+  const changed = resolveCalendarEventInput(
+    { ...body, checkoutDate: "2026-12-07" },
+    renamedSite,
+  );
+  if (!changed.input.success)
+    throw new Error("Changed checkout date must validate.");
+  const different = makeGoogleEvent(
+    renamedSite,
+    key,
+    changed.input.data,
+    changed,
+  );
+  expect(await insertGoogleEvent({ ...args, event: different })).toEqual({
+    kind: "conflict",
+  });
+
+  const removedRoom = resolveCalendarEventInput(body, {
+    ...renamedSite,
+    rooms: renamedSite.rooms.filter(({ id }) => id !== "guest-room"),
+    rules: renamedSite.rules.filter(
+      (rule) => !("roomId" in rule && rule.roomId === "guest-room"),
+    ),
+    people: renamedSite.people.map((person) =>
+      person.defaultRoomId === "guest-room"
+        ? { ...person, defaultRoomId: undefined }
+        : person,
+    ),
+  });
+  expect(removedRoom.input.success).toBe(false);
+  expect(
+    await replayGoogleEvent(
+      { ...args, eventId: first.id },
+      structuredStayFingerprint(original.structured),
+    ),
+  ).toMatchObject({
+    kind: "replayed",
+    eventId: first.id,
+  });
 });
 
 test("OAuth requests offline access with PKCE and encrypts tokens for the configured client", () => {

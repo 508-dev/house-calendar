@@ -32,9 +32,8 @@ END:VCALENDAR
 
 mock.module("server-only", () => ({}));
 
-const { invalidateCalendarData, loadCalendarData } = await import(
-  "./calendar-data"
-);
+const { invalidateCalendarData, loadCalendarData, projectAdminAvailability } =
+  await import("./calendar-data");
 
 const originalFetch = globalThis.fetch;
 const originalNodeEnv = process.env.NODE_ENV;
@@ -223,4 +222,78 @@ describe("loadCalendarData", () => {
       },
     ]);
   });
+});
+
+test("delegated availability hides unconfirmed capacity and keeps known occupancy when one feed fails", async () => {
+  setNodeEnv("production");
+  const site = {
+    ...siteConfig,
+    calendars: [
+      {
+        id: "live",
+        label: "Live",
+        provider: "ics" as const,
+        url: "https://example.test/live",
+      },
+      {
+        id: "failed",
+        label: "Private feed",
+        provider: "ics" as const,
+        url: "https://example.test/failed",
+      },
+    ],
+  };
+  const feed = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:private-stay-1
+CLASS:PRIVATE
+SUMMARY:Private Guest stays (guest room)
+DTSTART;VALUE=DATE:20260429
+DTEND;VALUE=DATE:20260501
+END:VEVENT
+END:VCALENDAR`;
+  globalThis.fetch = mock(async (url: string) =>
+    url.endsWith("/live")
+      ? new Response(feed)
+      : new Response(null, { status: 503 }),
+  ) as unknown as typeof fetch;
+
+  try {
+    const data = await loadCalendarData({
+      appConfig,
+      houseConfig,
+      siteConfig: site,
+      forceRefresh: true,
+      now: new Date("2026-04-28T00:00:00.000Z"),
+    });
+    expect(data.feedsComplete).toBe(false);
+    const projected = projectAdminAvailability(
+      data.availability,
+      data.feedsComplete,
+    );
+    const clearDay = projected.find(({ date }) => date === "2026-04-28");
+    const occupiedDay = projected.find(({ date }) => date === "2026-04-29");
+    expect(clearDay?.status).toBe("unknown");
+    expect(clearDay?.rooms.map(({ status }) => status)).toEqual([
+      "unknown",
+      "unknown",
+    ]);
+    expect(occupiedDay?.status).toBe("partial");
+    expect(
+      occupiedDay?.rooms.find(({ id }) => id === "guest-room")?.status,
+    ).toBe("occupied");
+    expect(occupiedDay?.rooms.find(({ id }) => id === "my-room")?.status).toBe(
+      "unknown",
+    );
+    expect(occupiedDay?.events).toEqual([]);
+    expect(occupiedDay?.presence).toEqual([]);
+    expect(JSON.stringify(projected)).not.toContain("Private");
+    const complete = projectAdminAvailability(data.availability, true);
+    expect(complete.find(({ date }) => date === "2026-04-28")?.status).toBe(
+      "available",
+    );
+  } finally {
+    invalidateCalendarData(site.site.id);
+  }
 });

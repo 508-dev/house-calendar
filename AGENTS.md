@@ -167,8 +167,8 @@ These are not optional stylistic preferences. They are product invariants.
 - All-day stay end dates are exclusive. Departure date is not a booked night.
 - Requests are proposals, not holds.
 - Parsing should be deterministic first. Do not lead with LLM parsing for core availability logic.
-- Admin auth is single-tenant and password-first right now. Do not reintroduce SMTP as a required dependency without updating docs and architecture.
-- Global admin auth is acceptable for one owner's multi-house deployment. If you add per-house admin permissions later, document the authorization model clearly.
+- Admin auth is password-first with one Owner and optional house admins. Check current house grants on the server before loading or mutating house data.
+- House admins receive derived availability. Keep raw imports, parser config, account management, and OAuth controls owner-only.
 
 If you change any of these assumptions, update `ARCHITECTURE.md` and explain why.
 

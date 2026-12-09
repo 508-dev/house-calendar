@@ -14,7 +14,7 @@ It is built for the case where you want trusted people to know whether a room or
 - Redacts guest details and only shows housemate presence when configured explicitly
 - Supports one deployment with multiple houses, each with its own branding and parsing rules
 - Keeps the viewer experience read-only until stay requests have real notification or requester-auth support
-- Gives the owner a small self-hosted admin flow with password-based access and manual sync controls
+- Gives the owner password-based admin access with manual sync and invitations for selected houses or all houses
 - Can optionally create events in an owner’s Google Calendar from admin or the API
 - Protects admin login with configurable app-level throttling and optional Cloudflare Turnstile
 
