@@ -36,6 +36,65 @@ test("the structured editor creates titles the existing parser recognizes", () =
   ).toBeNull();
 });
 
+test("tentative stays round-trip for rooms, whole houses, and unassigned stays", () => {
+  for (const [target, scope] of [
+    [room, "room"],
+    [wholeHouse, "house"],
+    [unassigned, "unassigned_room"],
+  ] as const) {
+    const title = buildStayTitle("Avery", target, house, "tentative");
+    expect(title).not.toBeNull();
+    expect(parseEventTitle(title ?? "", house)).toMatchObject({
+      scope,
+      type: "stay",
+      stayStatus: "tentative",
+      guestName: "Avery",
+    });
+  }
+});
+
+test("calendar keywords in a guest name cannot silently change stay status or scope", () => {
+  const confirmed = buildStayTitle("Avery Maybe", room, house);
+  expect(confirmed).toBe("Guest stays (Guest room) — Avery Maybe");
+  expect(parseEventTitle(confirmed ?? "", house)).toMatchObject({
+    roomId: "guest-room",
+    guestName: "Avery Maybe",
+    stayStatus: "confirmed",
+    visibility: "private",
+  });
+
+  const guestWithStayKeywords = buildStayTitle(
+    "Avery Maybe Stay",
+    room,
+    house,
+    "tentative",
+  );
+  expect(parseEventTitle(guestWithStayKeywords ?? "", house)).toMatchObject({
+    guestName: "Avery Maybe Stay",
+    stayStatus: "tentative",
+  });
+
+  const nameRule = {
+    ...house,
+    rules: [
+      {
+        match: "^out of japan",
+        type: "stay.whole_house",
+        visibility: "private",
+      } as const,
+      ...house.rules,
+    ],
+  };
+  const tentative = buildStayTitle("Out of Japan", room, nameRule, "tentative");
+  expect(parseEventTitle(tentative ?? "", nameRule)).toMatchObject({
+    scope: "room",
+    roomId: "guest-room",
+    guestName: "Out of Japan",
+    stayStatus: "tentative",
+    visibility: "private",
+  });
+});
+
 test("counts only occupied nights for the selected target and treats missing nights as unknown", () => {
   const days: StayCalendarDay[] = [
     {

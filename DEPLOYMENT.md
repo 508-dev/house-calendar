@@ -194,8 +194,9 @@ the unlocked homepage for houses they can manage.
 Admin browser sessions can also use this endpoint from the configured origin.
 House admins must use structured stay input for all-day stays. Send
 `startDate`, `checkoutDate`, optional `description`, and a `stay` object
-with `guestName` (use an empty string for “Guest”) and `target`. Target
-shapes are `{"kind":"room","roomId":"guest-room"}`, `{"kind":"house"}`,
+with `guestName` (use an empty string for “Guest”) and `target`. Set
+`status` in `stay` to `"tentative"` for a tentative stay. It defaults
+to `"confirmed"`. The target shapes are `{"kind":"room","roomId":"guest-room"}`, `{"kind":"house"}`,
 and `{"kind":"unassigned"}`. The same shape is available to the Owner and
 house bearer-token clients.
 

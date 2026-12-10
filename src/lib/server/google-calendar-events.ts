@@ -35,6 +35,7 @@ const structuredStayInput = z
     description: eventFields.description,
     stay: z.strictObject({
       guestName: z.string().max(200),
+      status: z.enum(["confirmed", "tentative"]).optional(),
       target: z.discriminatedUnion("kind", [
         z.strictObject({ kind: z.literal("room"), roomId: z.string().min(1) }),
         z.strictObject({ kind: z.literal("house") }),
@@ -49,18 +50,26 @@ type StructuredStayInput = z.output<typeof structuredStayInput>;
 export function resolveCalendarEventInput(body: unknown, site: SiteConfig) {
   const structured = structuredStayInput.safeParse(body);
   if (!structured.success) {
-    return { input: calendarEventInput.safeParse(body), structured: undefined };
+    return {
+      input: calendarEventInput.safeParse(body),
+      structured: undefined,
+      issue: undefined,
+    };
   }
 
   const { stay, ...dates } = structured.data;
-  const title = buildStayTitle(
-    stay.guestName,
-    stay.target,
-    configToHouseConfig(site),
-  );
+  const house = configToHouseConfig(site);
+  const title = buildStayTitle(stay.guestName, stay.target, house, stay.status);
+  const roomId = stay.target.kind === "room" ? stay.target.roomId : null;
+  const issue = title
+    ? undefined
+    : roomId && !house.rooms.some((room) => room.id === roomId)
+      ? ("room_not_configured" as const)
+      : ("stay_title_unrecognized" as const);
   return {
     input: calendarEventInput.safeParse({ ...dates, title }),
     structured: structured.data,
+    issue,
   };
 }
 
@@ -122,6 +131,7 @@ export function structuredStayFingerprint({
     stay.guestName,
     target.kind,
     target.kind === "room" ? target.roomId : null,
+    ...(stay.status === "tentative" ? ["tentative"] : []),
   ]);
 }
 

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { dateTimeInTimeZoneToIso, formatCalendarDate } from "@/lib/house/date";
-import type { StayTarget } from "@/lib/house/stay-form";
+import type { StayStatus, StayTarget } from "@/lib/house/stay-form";
 import type { HouseConfig } from "@/lib/house/types";
 
 type CalendarAdminData =
@@ -87,13 +87,14 @@ export function GoogleCalendarAdmin({
   const [mode, setMode] = useState<(typeof eventModes)[number]["id"]>("stay");
   const [dates, setDates] = useState<DateRange | undefined>(initialStayDates);
   const [target, setTarget] = useState<StayTarget | null>(null);
+  const [stayStatus, setStayStatus] = useState<StayStatus>("confirmed");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [needsReconnect, setNeedsReconnect] = useState(false);
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState<{
     eventUrl: string | null;
-    isStay: boolean;
+    stayStatus?: StayStatus;
   }>();
   const lastRequest = useRef<{ body: string; key: string }>(undefined);
   const pending = useRef(false);
@@ -157,7 +158,13 @@ export function GoogleCalendarAdmin({
     }
     const body = JSON.stringify({
       ...(isStay
-        ? { stay: { guestName: String(fields.get("guest") ?? ""), target } }
+        ? {
+            stay: {
+              guestName: String(fields.get("guest") ?? ""),
+              target,
+              ...(stayStatus === "tentative" ? { status: stayStatus } : {}),
+            },
+          }
         : { title: fields.get("title") }),
       description: fields.get("description"),
       ...range,
@@ -187,10 +194,14 @@ export function GoogleCalendarAdmin({
         );
         return;
       }
-      setCreated({ eventUrl: result.eventUrl, isStay });
+      setCreated({
+        eventUrl: result.eventUrl,
+        stayStatus: isStay ? stayStatus : undefined,
+      });
       form.reset();
       setDates(undefined);
       setTarget(null);
+      setStayStatus("confirmed");
       lastRequest.current = undefined;
     } catch {
       setError(
@@ -309,6 +320,29 @@ export function GoogleCalendarAdmin({
                     </Button>
                   ))}
               </fieldset>
+              {isStay && (
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium">
+                    Stay status
+                  </legend>
+                  <div className="flex flex-wrap gap-2">
+                    {(["confirmed", "tentative"] as const).map((option) => (
+                      <Button
+                        key={option}
+                        type="button"
+                        variant={
+                          stayStatus === option ? "secondary" : "outline"
+                        }
+                        aria-pressed={stayStatus === option}
+                        className="capitalize aria-pressed:border-[var(--app-accent)]"
+                        onClick={() => setStayStatus(option)}
+                      >
+                        {option}
+                      </Button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               {timed ? (
                 <>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -414,8 +448,12 @@ export function GoogleCalendarAdmin({
         )}
       {created && (
         <p role="status" className="mt-4 text-sm">
-          {created.isStay ? "Stay created." : "Event created."} House
-          availability updates after Google’s ICS feed catches up.
+          {created.stayStatus === "tentative"
+            ? "Tentative stay created."
+            : created.stayStatus
+              ? "Stay created."
+              : "Event created."}{" "}
+          House availability updates after Google’s ICS feed catches up.
           {created.eventUrl && (
             <>
               {" "}

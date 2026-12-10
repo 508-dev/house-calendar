@@ -126,16 +126,25 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       );
     }
 
-    const { input, structured } = resolveCalendarEventInput(
+    const { input, structured, issue } = resolveCalendarEventInput(
       await readEventBody(request),
       site,
     );
-    const invalidStay = () =>
-      failure(
+    function invalidStay() {
+      console.warn("Google Calendar structured stay rejected.", {
+        siteId,
+        reason: issue ?? "invalid_stay",
+        target: structured?.stay.target.kind,
+        status: structured?.stay.status ?? "confirmed",
+      });
+      return failure(
         400,
         "invalid_event",
-        "Select a valid accommodation and date range, or try a different guest name.",
+        issue === "room_not_configured"
+          ? "That room is no longer available. Refresh the page and choose an accommodation."
+          : "The calendar rules could not match this stay to the selected accommodation.",
       );
+    }
     if (!input.success && !structured) {
       return failure(
         400,
