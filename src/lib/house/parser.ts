@@ -14,6 +14,7 @@ const SHARED_SPACE_RE = /\b(couch|sofa|floor)\b/;
 const NOT_STAYING_SUFFIX_RE =
   /^(.*?)(?:\s*,\s*not staying|\s*\(\s*not staying\s*\))$/i;
 const TENTATIVE_HINT_RE = /^(tentative|maybe)$/i;
+const LITERAL_STAY_GUEST_RE = /^(Guest stays \([^)]+\)) — (.+)$/i;
 const UNASSIGNED_ROOM_HINT_RE =
   /^(?:(?:room )?(?:unassigned|unknown|undecided|tbd|pending)|(?:unassigned|unknown|undecided|tbd|pending) room|room (?:not (?:yet )?(?:assigned|decided)|to be (?:assigned|decided))|no room (?:assigned|yet))$/i;
 
@@ -593,6 +594,21 @@ export function parseEventTitle(
   title: string,
   configInput: HouseConfig,
 ): ParsedCalendarEvent {
+  const literalGuest = title.match(LITERAL_STAY_GUEST_RE);
+  if (literalGuest) {
+    const [, stayTitle, guestName] = literalGuest;
+    const parsed = parseEventTitle(stayTitle, configInput);
+    if (parsed.type === "stay") {
+      return {
+        ...parsed,
+        rawTitle: title,
+        normalizedTitle: normalizeTitle(title),
+        guestName: guestName.trim(),
+        visibility: "private",
+      };
+    }
+  }
+
   const config = houseConfigSchema.parse(configInput);
   const canonicalTitle = canonicalizeTitle(title);
   const normalizedTitle = normalizeTitle(title);

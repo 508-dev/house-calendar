@@ -55,8 +55,9 @@ night and checkout is the next day.
 On an unlocked house page, signed-in admins with access to that house can
 choose **New event** when Google Calendar is connected. In the event editor,
 select **Stay**, pick arrival and checkout on the calendar, then
-choose a room, **Whole house**, or **Unassigned**. The room options show
-availability for the selected nights. Use **Timed event** for logistics. The
+choose a room, **Whole house**, or **Unassigned**. Choose **Tentative** to
+show the stay as tentative on the calendar. The room options show availability
+for the selected nights. Use **Timed event** for logistics. The
 Owner can use **Other all-day** to write a custom title.
 
 - Use all-day events for stays and occupancy, such as `Someone stays (guest room)` or `Someone stays (whole house)`.

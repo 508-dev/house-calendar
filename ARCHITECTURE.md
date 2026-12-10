@@ -468,7 +468,12 @@ Admin loaders check the house grant before reading calendar data. House-admin
 payloads include only room labels and derived availability. For structured
 stays, the event endpoint generates and verifies the title against private
 parser rules server-side and fingerprints the submitted stay independently of
-the generated title. Incomplete feeds leave unconfirmed capacity unknown.
+the generated title. A structured stay can be confirmed or tentative. If a
+guest name contains calendar keywords that change the title's interpretation,
+the writer places the guest name after the stay details and the parser reads it
+as literal text. Rejected structured stays log the reason and accommodation
+type without guest names, titles, dates, or descriptions. Incomplete feeds
+leave unconfirmed capacity unknown.
 
 The event endpoint records a delegated write attempt in Postgres before
 sending the event to Google. It confirms the matching account, calendar, event ID, and payload

@@ -2,6 +2,8 @@ import { differenceInCalendarDays, parseISO } from "date-fns";
 import { parseEventTitle } from "./parser";
 import type { DailyAvailability, HouseConfig } from "./types";
 
+export type StayStatus = "confirmed" | "tentative";
+
 export type StayTarget =
   | { kind: "room"; roomId: string }
   | { kind: "house" }
@@ -66,6 +68,7 @@ export function buildStayTitle(
   name: string,
   target: StayTarget,
   house: HouseConfig,
+  status: StayStatus = "confirmed",
 ): string | null {
   // The parser uses the first bracket group for the room. Keep it for the
   // selected accommodation even if the entered guest name has a nickname.
@@ -86,17 +89,25 @@ export function buildStayTitle(
       : [target.kind === "house" ? "whole house" : "unassigned"];
   const scope = target.kind === "unassigned" ? "unassigned_room" : target.kind;
 
-  for (const hint of hints) {
-    const title = `${guest} stays (${hint})`;
+  const matches = (title: string) => {
+    if (title.length > 200) return false;
     const parsed = parseEventTitle(title, house);
-    if (
+    return (
       parsed.type === "stay" &&
       parsed.scope === scope &&
-      parsed.stayStatus === "confirmed" &&
+      parsed.stayStatus === status &&
+      (parsed.personId !== undefined || parsed.guestName === guest) &&
       (target.kind !== "room" || parsed.roomId === target.roomId)
-    ) {
-      return title;
-    }
-  }
-  return null;
+    );
+  };
+
+  const marker = status === "tentative" ? ", tentative" : "";
+  const endings = hints.map((hint) => `stays (${hint}${marker})`);
+  // Names containing calendar keywords can change the interpretation when
+  // placed before the stay verb. The parser treats the suffix as a literal name.
+  return (
+    endings.map((ending) => `${guest} ${ending}`).find(matches) ??
+    endings.map((ending) => `Guest ${ending} — ${guest}`).find(matches) ??
+    null
+  );
 }

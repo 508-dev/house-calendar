@@ -276,6 +276,65 @@ test("replays structured requests after room-label changes and rejects changed r
   });
 });
 
+test("tentative status changes the fingerprint without breaking confirmed retries", () => {
+  const body = {
+    startDate: "2026-12-04",
+    checkoutDate: "2026-12-06",
+    stay: {
+      guestName: "Avery",
+      target: { kind: "room", roomId: "guest-room" },
+    },
+  };
+  const omitted = resolveCalendarEventInput(body, standard);
+  const confirmed = resolveCalendarEventInput(
+    {
+      ...body,
+      stay: { ...body.stay, status: "confirmed" },
+    },
+    standard,
+  );
+  const tentative = resolveCalendarEventInput(
+    {
+      ...body,
+      stay: { ...body.stay, status: "tentative" },
+    },
+    standard,
+  );
+  if (
+    !omitted.structured ||
+    !confirmed.structured ||
+    !tentative.structured ||
+    !tentative.input.success
+  ) {
+    throw new Error("All three structured stays must validate.");
+  }
+  expect(structuredStayFingerprint(confirmed.structured)).toBe(
+    structuredStayFingerprint(omitted.structured),
+  );
+  expect(structuredStayFingerprint(tentative.structured)).not.toBe(
+    structuredStayFingerprint(confirmed.structured),
+  );
+
+  const payload = makeGoogleEvent(
+    standard,
+    key,
+    tentative.input.data,
+    tentative,
+  );
+  expect(payload.summary).toBe("Avery stays (Guest room, tentative)");
+  expect(payload.visibility).toBe("private");
+  expect(payload.end).toEqual({ date: body.checkoutDate });
+  expect(
+    resolveCalendarEventInput(
+      {
+        ...body,
+        stay: { ...body.stay, target: { kind: "room", roomId: "missing" } },
+      },
+      standard,
+    ).issue,
+  ).toBe("room_not_configured");
+});
+
 test("OAuth requests offline access with PKCE and encrypts tokens for the configured client", () => {
   const settings = {
     clientId: "test-client",
