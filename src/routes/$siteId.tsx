@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { Calendar } from "@/components/calendar";
+import { HomepageEventEditor } from "@/components/homepage-event-editor";
 import { SiteTabs } from "@/components/site-tabs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,6 +15,7 @@ type ViewerPageData = Exclude<
 
 export const Route = createFileRoute("/$siteId")({
   component: SiteHomePage,
+  headers: () => ({ "Cache-Control": "private, no-store" }),
   head: ({ loaderData }) => {
     const typedLoaderData = loaderData as ViewerPageData | undefined;
     const metadata = typedLoaderData?.metadata;
@@ -172,6 +174,7 @@ function SiteHomePage() {
       ? "This preview is using sample availability until real stay dates are available."
       : "Some calendar data could not be loaded. Availability may be incomplete.";
   const stayRequestsEnabled = false;
+  const editor = data.eventEditor;
 
   return (
     <main className="min-h-screen px-4 py-5 text-[var(--app-foreground)] sm:px-6 sm:py-6 lg:px-8">
@@ -193,7 +196,21 @@ function SiteHomePage() {
         ) : null}
 
         <Calendar
+          key={data.site.id}
           days={data.availability}
+          showMonthNavigation
+          eventAction={
+            editor && (
+              <HomepageEventEditor
+                data={editor.calendar}
+                house={{ timezone: data.house.timezone, rooms: editor.rooms }}
+                houseName={data.house.name}
+                isOwner={editor.isOwner}
+                siteId={data.site.id}
+                stayCalendar={editor.stayCalendar}
+              />
+            )
+          }
           houseName={data.house.name}
           requestEnabled={stayRequestsEnabled}
           timedNotes={data.timedNotes}

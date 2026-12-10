@@ -135,3 +135,78 @@ test("clicking a calendar day opens the day preview and updates selection", asyn
     }),
   ).toBeVisible();
 });
+
+test("the month selector scrolls the calendar without changing the selected day", async ({
+  page,
+}) => {
+  await page.goto("/tokyo");
+  await waitForCalendarHydration(page);
+  const selector = page.getByRole("combobox", { name: "Jump to month" });
+  const scroller = page.locator("[data-calendar-scroll]");
+  const initialHash = new URL(page.url()).hash;
+  const initialMonth = await selector.inputValue();
+  const lastMonth = await selector
+    .locator("option")
+    .last()
+    .getAttribute("value");
+  if (!lastMonth || lastMonth === initialMonth)
+    throw new Error("Expected more than one visible month.");
+
+  await expect(
+    page.getByRole("button", { name: "Previous month" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "New event" })).toHaveCount(0);
+  await selector.selectOption(lastMonth);
+  await expect(selector).toHaveValue(lastMonth);
+  await expect(page.getByRole("button", { name: "Next month" })).toBeDisabled();
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  expect(new URL(page.url()).hash).toBe(initialHash);
+  await expect(
+    page.locator(
+      `[data-calendar-date="${initialHash.slice("#date=".length)}"]`,
+    ),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(selector).not.toHaveValue(lastMonth);
+  await selector.selectOption(lastMonth);
+  await scroller.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(selector).toHaveValue(initialMonth);
+  expect(new URL(page.url()).hash).toBe(initialHash);
+
+  await selector.selectOption(lastMonth);
+  await page.getByRole("button", { name: "Today" }).click();
+  await expect(selector).toHaveValue(initialMonth);
+  expect(new URL(page.url()).hash).toBe(initialHash);
+});
+
+test("a date link opens its month on mobile and the controls fit above the grid", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 780 });
+  await page.goto("/tokyo");
+  await waitForCalendarHydration(page);
+  const month = await page
+    .getByRole("combobox", { name: "Jump to month" })
+    .locator("option")
+    .last()
+    .getAttribute("value");
+  if (!month) throw new Error("Expected a month option.");
+  const date = `${month}-01`;
+  await page.goto(`/tokyo#date=${date}`);
+  await expect(
+    page.getByRole("combobox", { name: "Jump to month" }),
+  ).toHaveValue(month);
+  await expect(page.locator(`[data-calendar-date="${date}"]`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Today" })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    375,
+  );
+});

@@ -1,8 +1,9 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
-import type { FocusEvent, MouseEvent } from "react";
+import type { FocusEvent, MouseEvent, ReactNode, UIEvent } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CalendarMonthNavigation } from "@/components/calendar-month-navigation";
 import type {
   AnchorRect,
   CalendarTimedNotes,
@@ -29,6 +30,8 @@ import type { DailyAvailability } from "@/lib/house/types";
 
 type CalendarProps = {
   days: DailyAvailability[];
+  eventAction?: ReactNode;
+  showMonthNavigation?: boolean;
   houseName: string;
   requestEnabled: boolean;
   timedNotes: CalendarTimedNotes;
@@ -219,8 +222,32 @@ function parseSelectedDateHash(hash: string): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
+// Leave the target below the fade at the top of the calendar's inner scroller.
+const calendarScrollInset = 20;
+
+function scrollCalendarTo(
+  scroller: HTMLDivElement,
+  month: string,
+  date?: string,
+) {
+  const target = scroller.querySelector<HTMLElement>(
+    date
+      ? `[data-calendar-date="${date}"]`
+      : `[data-calendar-month="${month}"]`,
+  );
+  if (!target) return null;
+
+  scroller.scrollTop +=
+    target.getBoundingClientRect().top -
+    scroller.getBoundingClientRect().top -
+    calendarScrollInset;
+  return scroller.scrollTop;
+}
+
 export function Calendar({
   days,
+  eventAction,
+  showMonthNavigation = false,
   houseName,
   requestEnabled,
   timedNotes,
@@ -229,6 +256,11 @@ export function Calendar({
   const today = currentDateInTimeZone(timezone);
   const defaultSelectedDate = getDefaultSelectedDate(days, today);
   const [selectedDate, setSelectedDate] = useState(defaultSelectedDate);
+  const [dateHashReady, setDateHashReady] = useState(false);
+  const [visibleMonth, setVisibleMonth] = useState(
+    days[0]?.date.slice(0, 7) ?? "",
+  );
+  const [navigationNotice, setNavigationNotice] = useState("");
   const [selectedPreviewRequest, setSelectedPreviewRequest] =
     useState<PreviewRequest | null>(null);
   const [hoverPreviewRequest, setHoverPreviewRequest] =
@@ -245,6 +277,7 @@ export function Calendar({
     useState<VerticalClipRect | null>(null);
   const calendarHorizontalScrollerRef = useRef<HTMLDivElement | null>(null);
   const calendarScrollerRef = useRef<HTMLDivElement | null>(null);
+  const jumpScrollTop = useRef<number | null>(null);
   const previewPanelRef = useRef<HTMLDivElement | null>(null);
   const calendarScrollFrameRef = useRef<number | null>(null);
   const activePreviewRequestRef = useRef<PreviewRequest | null>(null);
@@ -569,39 +602,74 @@ export function Calendar({
   useEffect(() => {
     const syncSelectedDateFromHash = () => {
       const hashDate = parseSelectedDateHash(window.location.hash);
-
       if (hashDate && days.some((day) => day.date === hashDate)) {
         setSelectedDate(hashDate);
-        return;
-      }
-
-      if (!hashDate) {
+        const scroller = calendarScrollerRef.current;
+        if (showMonthNavigation && scroller) {
+          const month = hashDate.slice(0, 7);
+          jumpScrollTop.current = scrollCalendarTo(scroller, month, hashDate);
+          setVisibleMonth(month);
+        }
+      } else {
         setSelectedDate(defaultSelectedDate);
       }
+      setDateHashReady(true);
     };
 
     syncSelectedDateFromHash();
     window.addEventListener("hashchange", syncSelectedDateFromHash);
-
     return () =>
       window.removeEventListener("hashchange", syncSelectedDateFromHash);
-  }, [days, defaultSelectedDate]);
+  }, [days, defaultSelectedDate, showMonthNavigation]);
 
   useEffect(() => {
+    if (!dateHashReady || !selectedDate) return;
     const nextHash = `date=${selectedDate}`;
-
-    if (window.location.hash.slice(1) === nextHash) {
-      return;
+    if (window.location.hash.slice(1) !== nextHash) {
+      window.history.replaceState(window.history.state, "", `#${nextHash}`);
     }
+  }, [dateHashReady, selectedDate]);
 
-    window.history.replaceState(null, "", `#${nextHash}`);
-  }, [selectedDate]);
+  function jumpToMonth(month: string, date?: string) {
+    const scroller = calendarScrollerRef.current;
+    if (!scroller) return;
+    jumpScrollTop.current = scrollCalendarTo(scroller, month, date);
+    if (jumpScrollTop.current === null) return;
+    setVisibleMonth(month);
+    setSelectedPreviewRequest(null);
+    clearHoverPreview();
+    setNavigationNotice(
+      `Showing ${format(parseISO(`${month}-01`), "MMMM yyyy")}`,
+    );
+  }
+
+  function updateVisibleMonth(event: UIEvent<HTMLDivElement>) {
+    const scroller = event.currentTarget;
+    // A short final month cannot always align with the top of the viewport.
+    if (jumpScrollTop.current === scroller.scrollTop) return;
+    jumpScrollTop.current = null;
+    const visibleTop =
+      scroller.getBoundingClientRect().top + calendarScrollInset + 1;
+    const markers = Array.from(
+      scroller.querySelectorAll<HTMLElement>("[data-calendar-month]"),
+    );
+    const marker =
+      markers.findLast(
+        (element) => element.getBoundingClientRect().top <= visibleTop,
+      ) ?? markers[0];
+    if (marker?.dataset.calendarMonth)
+      setVisibleMonth(marker.dataset.calendarMonth);
+  }
 
   if (days.length === 0) {
     return null;
   }
 
   const weeks = buildWeeks(days);
+  const months = weeks.flatMap(({ monthMarker }) =>
+    monthMarker ? [monthMarker] : [],
+  );
+  const hasToday = days.some(({ date }) => date === today);
   const selectedDay = days.find((day) => day.date === selectedDate) ?? days[0];
   const previewDay = activePreviewRequest
     ? (days.find((day) => day.date === activePreviewRequest.date) ?? null)
@@ -640,20 +708,35 @@ export function Calendar({
   return (
     <section className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 self-start rounded-[1.75rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] shadow-[var(--app-shadow)]">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[color:var(--app-card-border)] px-5 py-4 sm:px-6">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-[-0.04em] sm:text-3xl">
-              {houseName}
-            </h1>
-          </div>
-          <div className="flex items-center gap-2 rounded-full border border-[color:var(--app-accent)]/25 bg-[color:var(--app-accent)]/10 px-3 py-1.5 text-xs font-semibold text-[var(--app-accent-strong)]">
-            <span
-              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                requestEnabled ? "bg-emerald-500" : "bg-stone-400"
-              }`}
-            />
-            {requestEnabled ? "Stay requests enabled" : "View only"}
-          </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-b border-[color:var(--app-card-border)] px-4 py-3 sm:px-6 sm:py-4">
+          <h1 className="mr-auto min-w-0 text-2xl font-semibold tracking-[-0.04em] sm:text-3xl">
+            {houseName}
+          </h1>
+          {showMonthNavigation && months.length > 0 && (
+            <div className="order-last w-full md:order-none md:w-auto">
+              <CalendarMonthNavigation
+                months={months}
+                activeMonth={visibleMonth}
+                onJump={jumpToMonth}
+                onToday={
+                  hasToday
+                    ? () => jumpToMonth(today.slice(0, 7), today)
+                    : undefined
+                }
+              />
+              <span role="status" className="sr-only">
+                {navigationNotice}
+              </span>
+            </div>
+          )}
+          {eventAction ?? (
+            <div className="flex items-center gap-2 rounded-full border border-[color:var(--app-accent)]/25 bg-[color:var(--app-accent)]/10 px-3 py-1.5 text-xs font-semibold text-[var(--app-accent-strong)]">
+              <span
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${requestEnabled ? "bg-emerald-500" : "bg-stone-400"}`}
+              />
+              {requestEnabled ? "Stay requests enabled" : "View only"}
+            </div>
+          )}
         </div>
 
         <div className="p-3 sm:p-6">
@@ -674,14 +757,21 @@ export function Calendar({
                 </div>
 
                 <div
+                  data-calendar-scroll
                   ref={calendarScrollerRef}
+                  onScroll={
+                    showMonthNavigation ? updateVisibleMonth : undefined
+                  }
                   className="h-[70vh] overflow-y-auto pr-1 [mask-image:linear-gradient(to_bottom,transparent_0,black_1.25rem,black_calc(100%_-_1.25rem),transparent_100%)] sm:h-[78vh]"
                 >
                   <div className="space-y-2 px-1 pb-6">
                     {weeks.map((week) => (
                       <div key={week.id} className="space-y-2">
                         {week.monthMarker ? (
-                          <div className="grid grid-cols-7 gap-1 px-1 sm:gap-2">
+                          <div
+                            data-calendar-month={week.monthMarker.monthKey}
+                            className="grid grid-cols-7 gap-1 px-1 sm:gap-2"
+                          >
                             <div className="col-span-full flex justify-center">
                               <div className="flex w-full items-center rounded-full border border-[color:var(--app-card-border)] bg-white/88 px-2.5 py-1 shadow-[0_1px_0_rgba(31,28,22,0.04)]">
                                 <p className="shrink-0 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.2em] text-[var(--app-muted)]">
@@ -741,6 +831,7 @@ export function Calendar({
                                   className="aspect-[0.78] w-full sm:aspect-[0.95]"
                                 />
                                 <button
+                                  data-calendar-date={day.date}
                                   aria-current={isToday ? "date" : undefined}
                                   aria-label={buildDayAriaLabel(day)}
                                   aria-pressed={isSelected}

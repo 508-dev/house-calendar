@@ -258,6 +258,11 @@ Minimal local setup flow:
 5. Use `/admin/login` for normal password login afterward
 6. Open **Manage admins** to invite a test account with one or more houses
 
+With Google Calendar connected, check **New event** on the unlocked homepage
+using both the Owner and a house admin. Use the same editor on an authorized
+house and check that the action is absent on a house outside the delegate’s
+grant.
+
 See the deployment guide for the operator command that reconciles delegated
 Google Calendar writes after an interrupted request.
 [Reconcile delegated Calendar writes](DEPLOYMENT.md#reconcile-delegated-calendar-writes)

@@ -45,10 +45,16 @@ pilot to create them from admin or the API. Edit and delete events in the source
 calendar. The app interprets imported events into redacted availability.
 See [Google Calendar setup](./DEPLOYMENT.md#google-calendar-event-creation).
 
-In admin, select **Stay**, pick arrival and checkout on the calendar, then
+Use the month picker at the top of a house page to jump through the calendar.
+**Today** brings the current date into view. Browsing keeps the selected date
+and its share link intact.
+
+On an unlocked house page, signed-in admins with access to that house can
+choose **New event** when Google Calendar is connected. In the event editor,
+select **Stay**, pick arrival and checkout on the calendar, then
 choose a room, **Whole house**, or **Unassigned**. The room options show
-availability for the selected nights. Use **Timed event** for logistics or
-**Other all-day** to write a custom title.
+availability for the selected nights. Use **Timed event** for logistics. The
+Owner can use **Other all-day** to write a custom title.
 
 - Use all-day events for stays and occupancy, such as `Someone stays (guest room)` or `Someone stays (whole house)`.
 - Use `crashes` as a stay keyword when that better matches the source calendar language, such as `Someone crashes (guest room)`.

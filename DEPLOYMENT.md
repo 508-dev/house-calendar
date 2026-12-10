@@ -185,7 +185,8 @@ Open the house’s admin page, choose **Connect Google Calendar**, and approve
 event access. This grant is shared across enabled houses. If it is revoked,
 choose **Reconnect Google Calendar**. Disconnecting disables writes for all
 houses and leaves their availability feeds active. Rotating the encryption key
-requires reconnecting.
+requires reconnecting. Once connected, signed-in admins see **New event** on
+the unlocked homepage for houses they can manage.
 
 ### API usage
 
