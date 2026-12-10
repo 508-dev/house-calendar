@@ -355,6 +355,14 @@ This layer should grow to include:
 - auth/session helpers
 - sync job runtime helpers
 
+### Error monitoring
+
+A deployment can send server errors and Calendar write incidents to its own
+Sentry project. The Nitro hook reports unexpected server failures, and the
+Calendar service reports known write rejects by reason. Reports contain fixed
+messages and allowlisted tags. The server keeps request and calendar contents
+out of the monitoring payload.
+
 ## Admin Auth Model
 
 ### Goals

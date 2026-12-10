@@ -5,7 +5,12 @@ import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [tailwindcss(), tanstackStart(), viteReact(), nitro()],
+  plugins: [
+    tailwindcss(),
+    tanstackStart(),
+    viteReact(),
+    nitro({ plugins: ["./src/lib/server/sentry-plugin.ts"] }),
+  ],
   resolve: {
     tsconfigPaths: true,
   },

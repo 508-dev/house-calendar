@@ -21,6 +21,7 @@ import {
   getGoogleWriteTarget,
   matchesCalendarApiToken,
 } from "./google-calendar-settings";
+import { reportToSentry } from "./sentry";
 
 const maxBodyBytes = 32 * 1024;
 
@@ -58,10 +59,12 @@ function failure(status: number, code: string, message: string) {
 }
 
 export async function createCalendarEvent(request: Request, siteId: string) {
+  let configuredSiteId: string | undefined;
   try {
     const authorization = request.headers.get("Authorization");
     const settings = getGoogleOAuthSettings();
     const site = await loadSiteConfig(siteId);
+    configuredSiteId = site?.site.id;
     const target = site ? getGoogleWriteTarget(site) : null;
     let delegatedUserId: number | undefined;
     if (authorization !== null) {
@@ -131,12 +134,14 @@ export async function createCalendarEvent(request: Request, siteId: string) {
       site,
     );
     function invalidStay() {
-      console.warn("Google Calendar structured stay rejected.", {
+      const tags = {
         siteId,
-        reason: issue ?? "invalid_stay",
-        target: structured?.stay.target.kind,
-        status: structured?.stay.status ?? "confirmed",
-      });
+        reason: issue ?? ("invalid_stay" as const),
+        accommodation: structured?.stay.target.kind,
+        stayStatus: structured?.stay.status ?? ("confirmed" as const),
+      };
+      console.warn("Google Calendar structured stay rejected.", tags);
+      void reportToSentry("stay_rejected", tags);
       return failure(
         400,
         "invalid_event",
@@ -208,6 +213,7 @@ export async function createCalendarEvent(request: Request, siteId: string) {
     }
     if (result.kind === "missing") return invalidStay();
     if (result.kind === "calendar_access") {
+      void reportToSentry("calendar_access_denied", { siteId });
       return failure(
         502,
         "google_calendar_access",
@@ -236,6 +242,7 @@ export async function createCalendarEvent(request: Request, siteId: string) {
     });
   } catch {
     console.error("Google Calendar event creation failed.", { siteId });
+    void reportToSentry("calendar_write_failed", { siteId: configuredSiteId });
     return failure(
       502,
       "google_unavailable",
