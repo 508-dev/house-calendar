@@ -169,6 +169,7 @@ These are not optional stylistic preferences. They are product invariants.
 - Parsing should be deterministic first. Do not lead with LLM parsing for core availability logic.
 - Admin auth is password-first with one Owner and optional house admins. Check current house grants on the server before loading or mutating house data.
 - House admins receive derived availability. Keep raw imports, parser config, account management, and OAuth controls owner-only.
+- Homepage event creation requires an unlocked viewer page and an admin grant for the current house. The event endpoint rechecks the grant on submission.
 
 If you change any of these assumptions, update `ARCHITECTURE.md` and explain why.
 

@@ -1,6 +1,7 @@
 import type { SiteConfig } from "@/lib/config/config";
 import { loadSiteConfig } from "./app-config";
 import { getAdminSessionToken, getCurrentAdminSession } from "./auth";
+import { canAccessHouse } from "./auth/access";
 import {
   claimGoogleOAuthState,
   disconnectGoogleCalendar,
@@ -160,5 +161,33 @@ export async function getGoogleCalendarAdminData(
       siteId: site.site.id,
     });
     return { status: "unavailable" as const };
+  }
+}
+
+export async function getHomepageEventAccess(
+  site: SiteConfig,
+  cookie: string | null,
+) {
+  if (!site.googleCalendarWrite || !getAdminSessionToken(cookie)) return null;
+
+  try {
+    const session = await getCurrentAdminSession(cookie);
+    if (!session || !canAccessHouse(session, site.site.id)) return null;
+
+    const calendar = await getGoogleCalendarAdminData(site, false);
+    if (calendar?.status !== "connected") return null;
+    return {
+      isOwner: session.role === "owner",
+      calendar: {
+        status: calendar.status,
+        includesCheckoutDay: calendar.includesCheckoutDay,
+        showViewerNotes: calendar.showViewerNotes,
+      },
+    };
+  } catch {
+    console.error("Homepage event access could not be loaded.", {
+      siteId: site.site.id,
+    });
+    return null;
   }
 }

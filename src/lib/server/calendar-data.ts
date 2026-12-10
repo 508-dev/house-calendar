@@ -210,6 +210,24 @@ async function fetchCalendarDataWithConfig({
   };
 }
 
+export function buildStayCalendarData(
+  calendar: CalendarDataResult,
+  today: string,
+) {
+  return {
+    complete: calendar.feedsComplete,
+    today,
+    days:
+      calendar.source === "ics"
+        ? calendar.availability.map(({ date, status, rooms }) => ({
+            date,
+            status,
+            rooms: rooms.map(({ id, status }) => ({ id, status })),
+          }))
+        : [],
+  };
+}
+
 export function projectAdminAvailability(
   days: DailyAvailability[],
   feedsComplete: boolean,

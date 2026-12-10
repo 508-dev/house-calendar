@@ -6,6 +6,7 @@ import {
   StayDatePicker,
 } from "@/components/stay-calendar";
 import { Button } from "@/components/ui/button";
+import { DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -69,6 +70,8 @@ export function GoogleCalendarAdmin({
   stayCalendar,
   notice,
   isOwner,
+  inDialog = false,
+  initialStayDates,
 }: {
   data: CalendarAdminData;
   siteId: string;
@@ -78,9 +81,11 @@ export function GoogleCalendarAdmin({
   isOwner: boolean;
   stayCalendar: StayCalendarData | null;
   notice?: string;
+  inDialog?: boolean;
+  initialStayDates?: DateRange;
 }) {
   const [mode, setMode] = useState<(typeof eventModes)[number]["id"]>("stay");
-  const [dates, setDates] = useState<DateRange>();
+  const [dates, setDates] = useState<DateRange | undefined>(initialStayDates);
   const [target, setTarget] = useState<StayTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -92,6 +97,7 @@ export function GoogleCalendarAdmin({
   }>();
   const lastRequest = useRef<{ body: string; key: string }>(undefined);
   const pending = useRef(false);
+  const doneButton = useRef<HTMLButtonElement>(null);
   const status =
     data.status === "connected" && needsReconnect ? "reconnect" : data.status;
   const actionUrl = `/admin/${siteId}/google-calendar`;
@@ -105,6 +111,9 @@ export function GoogleCalendarAdmin({
       : "Whole house";
 
   useEffect(() => setReady(true), []);
+  useEffect(() => {
+    if (inDialog && created) doneButton.current?.focus();
+  }, [created, inDialog]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -194,18 +203,26 @@ export function GoogleCalendarAdmin({
   }
 
   return (
-    <section className="rounded-[2rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-6 shadow-[var(--app-shadow)] sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold">
-          {status === "connected" ? "Create event" : "Google Calendar"}
-        </h2>
-        {status === "connected" && (
-          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-[var(--app-accent-strong)]">
-            Google Calendar connected
-          </span>
-        )}
-      </div>
-      {data.status !== "unavailable" && data.sourceLabel && (
+    <section
+      className={
+        inDialog
+          ? undefined
+          : "rounded-[2rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-6 shadow-[var(--app-shadow)] sm:p-8"
+      }
+    >
+      {!inDialog && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold">
+            {status === "connected" ? "Create event" : "Google Calendar"}
+          </h2>
+          {status === "connected" && (
+            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-[var(--app-accent-strong)]">
+              Google Calendar connected
+            </span>
+          )}
+        </div>
+      )}
+      {!inDialog && data.status !== "unavailable" && data.sourceLabel && (
         <p className="mt-2 text-sm text-[var(--app-muted)]">
           {data.sourceLabel}
         </p>
@@ -225,29 +242,46 @@ export function GoogleCalendarAdmin({
           Google Calendar writes are unavailable for this house.
         </p>
       )}
-      {!isOwner && (status === "disconnected" || status === "reconnect") && (
+      {!isOwner &&
+        !inDialog &&
+        (status === "disconnected" || status === "reconnect") && (
+          <p className="mt-3 text-sm text-[var(--app-muted)]">
+            Ask the owner to connect Google Calendar.
+          </p>
+        )}
+      {isOwner &&
+        !inDialog &&
+        status !== "unavailable" &&
+        status !== "connected" && (
+          <form
+            action={`${actionUrl}?action=connect`}
+            method="post"
+            className="mt-4"
+          >
+            <Button type="submit">
+              {status === "reconnect"
+                ? "Reconnect Google Calendar"
+                : "Connect Google Calendar"}
+            </Button>
+          </form>
+        )}
+      {inDialog && needsReconnect && (
         <p className="mt-3 text-sm text-[var(--app-muted)]">
-          Ask the owner to connect Google Calendar.
+          {isOwner ? (
+            <a className="underline" href={`/admin/${siteId}`}>
+              Reconnect in admin
+            </a>
+          ) : (
+            "Ask the owner to reconnect Google Calendar."
+          )}
         </p>
-      )}
-      {isOwner && status !== "unavailable" && status !== "connected" && (
-        <form
-          action={`${actionUrl}?action=connect`}
-          method="post"
-          className="mt-4"
-        >
-          <Button type="submit">
-            {status === "reconnect"
-              ? "Reconnect Google Calendar"
-              : "Connect Google Calendar"}
-          </Button>
-        </form>
       )}
       {data.status === "connected" &&
         status === "connected" &&
+        (!inDialog || !created) &&
         stayCalendar && (
           <form
-            className="mt-5 space-y-4"
+            className={inDialog ? "space-y-4" : "mt-5 space-y-4"}
             method="post"
             action={`/api/sites/${siteId}/events`}
             onSubmit={submit}
@@ -305,7 +339,9 @@ export function GoogleCalendarAdmin({
                 <div
                   className={
                     isStay
-                      ? "grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+                      ? inDialog
+                        ? "grid gap-5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
+                        : "grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
                       : "max-w-md"
                   }
                 >
@@ -395,7 +431,15 @@ export function GoogleCalendarAdmin({
           )}
         </p>
       )}
+      {inDialog && created && (
+        <DialogClose asChild>
+          <Button className="mt-4" type="button" ref={doneButton}>
+            Done
+          </Button>
+        </DialogClose>
+      )}
       {isOwner &&
+        !inDialog &&
         (status === "connected" ||
           status === "reconnect" ||
           (data.status === "unavailable" && data.canDisconnect)) && (

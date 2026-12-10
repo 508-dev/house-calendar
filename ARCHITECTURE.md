@@ -453,7 +453,11 @@ Postgres stores each account's role and either a set of site IDs or an
 **All houses** grant. The latter resolves against the active config on each
 request and automatically includes new houses. Session checks load the current
 grants from Postgres. Revoking an account invalidates its sessions. Viewer
-authorization remains independent.
+authorization remains independent. The house homepage checks its viewer gate
+before looking up the admin session. A session with access to the current house
+can receive a minimal event editor payload when Google writes are enabled and
+connected. The existing event API checks access again at submission. Homepage
+responses are private and non-cacheable because the editor depends on cookies.
 
 The Owner shares a seven-day setup link. Postgres stores only the token hash.
 Accepting an invitation consumes it and creates the house admin in one

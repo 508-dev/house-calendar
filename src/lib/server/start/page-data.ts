@@ -59,7 +59,10 @@ export const getViewerPageData = createServerFn({ method: "GET" })
       "@/lib/config/config"
     );
     const { loadAppConfig } = await import("@/lib/server/app-config");
-    const { loadCalendarData } = await import("@/lib/server/calendar-data");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const { buildStayCalendarData, loadCalendarData } = await import(
+      "@/lib/server/calendar-data"
+    );
     const { getViewerAccessState } = await import("@/lib/server/viewer-access");
     const { buildSiteMetadata } = await import("@/lib/site-metadata");
     const appConfig = await loadAppConfig();
@@ -69,10 +72,8 @@ export const getViewerPageData = createServerFn({ method: "GET" })
       return { kind: "not-found" as const };
     }
 
-    const viewerAccess = await getViewerAccessState(
-      appConfig,
-      getCookieHeader(),
-    );
+    const cookie = getCookieHeader();
+    const viewerAccess = await getViewerAccessState(appConfig, cookie);
 
     if (!viewerAccess.unlocked) {
       return {
@@ -86,11 +87,15 @@ export const getViewerPageData = createServerFn({ method: "GET" })
     }
 
     const houseConfig = configToHouseConfig(siteConfig);
-    const { availability, source, warnings } = await loadCalendarData({
-      appConfig,
-      houseConfig,
-      siteConfig,
-    });
+    const { getHomepageEventAccess } = await import(
+      "@/lib/server/google-calendar-admin"
+    );
+    const { currentDateInTimeZone } = await import("@/lib/house/date");
+    const [calendarData, eventAccess] = await Promise.all([
+      loadCalendarData({ appConfig, houseConfig, siteConfig }),
+      getHomepageEventAccess(siteConfig, cookie),
+    ]);
+    const { availability, source, warnings } = calendarData;
     const timedNotes = siteConfig.calendarDisplay.timedNotes;
     const calendarDays = timedNotes.enabled
       ? availability
@@ -101,6 +106,17 @@ export const getViewerPageData = createServerFn({ method: "GET" })
 
     return {
       availability: calendarDays,
+      availabilityComplete: source === "sample" || calendarData.feedsComplete,
+      eventEditor: eventAccess
+        ? {
+            ...eventAccess,
+            rooms: houseConfig.rooms.map(({ id, name }) => ({ id, name })),
+            stayCalendar: buildStayCalendarData(
+              calendarData,
+              currentDateInTimeZone(houseConfig.timezone),
+            ),
+          }
+        : null,
       house: {
         name: houseConfig.name,
         timezone: houseConfig.timezone,
@@ -218,9 +234,11 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
     const { getAdminAuthStateForCookieHeader } = await import(
       "@/lib/server/auth"
     );
-    const { loadCalendarData, projectAdminAvailability } = await import(
-      "@/lib/server/calendar-data"
-    );
+    const {
+      buildStayCalendarData,
+      loadCalendarData,
+      projectAdminAvailability,
+    } = await import("@/lib/server/calendar-data");
     const [authState, appConfig] = await Promise.all([
       getAdminAuthStateForCookieHeader(getCookieHeader()),
       loadAppConfig(),
@@ -291,20 +309,7 @@ export const getAdminSitePageData = createServerFn({ method: "GET" })
       googleCalendar,
       stayCalendar:
         googleCalendar?.status === "connected"
-          ? {
-              complete: calendarData.feedsComplete,
-              today,
-              days:
-                calendarData.source === "ics"
-                  ? calendarData.availability.map(
-                      ({ date, status, rooms }) => ({
-                        date,
-                        status,
-                        rooms: rooms.map(({ id, status }) => ({ id, status })),
-                      }),
-                    )
-                  : [],
-            }
+          ? buildStayCalendarData(calendarData, today)
           : null,
       house: {
         timezone: houseConfig.timezone,

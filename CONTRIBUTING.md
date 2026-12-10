@@ -104,4 +104,6 @@ If the change affects architecture, workflow, or operating assumptions, update t
 
 When changing admin routes, verify house grants against a delegated session.
 Check serialized loader data along with the rendered page for raw calendar data
-and private parser configuration.
+and private parser configuration. For homepage event creation, also check an
+anonymous viewer, a signed-in admin on a locked page, and a delegate opening
+a house outside their grant.
