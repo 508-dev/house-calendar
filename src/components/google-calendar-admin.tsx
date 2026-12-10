@@ -71,6 +71,7 @@ export function GoogleCalendarAdmin({
   notice,
   isOwner,
   inDialog = false,
+  initialStayDates,
 }: {
   data: CalendarAdminData;
   siteId: string;
@@ -81,9 +82,10 @@ export function GoogleCalendarAdmin({
   stayCalendar: StayCalendarData | null;
   notice?: string;
   inDialog?: boolean;
+  initialStayDates?: DateRange;
 }) {
   const [mode, setMode] = useState<(typeof eventModes)[number]["id"]>("stay");
-  const [dates, setDates] = useState<DateRange>();
+  const [dates, setDates] = useState<DateRange | undefined>(initialStayDates);
   const [target, setTarget] = useState<StayTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);

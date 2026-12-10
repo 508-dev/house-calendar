@@ -106,6 +106,7 @@ export const getViewerPageData = createServerFn({ method: "GET" })
 
     return {
       availability: calendarDays,
+      availabilityComplete: source === "sample" || calendarData.feedsComplete,
       eventEditor: eventAccess
         ? {
             ...eventAccess,

@@ -199,17 +199,25 @@ function SiteHomePage() {
           key={data.site.id}
           days={data.availability}
           showMonthNavigation
+          enableRangeSelection
+          availabilityComplete={data.availabilityComplete}
           eventAction={
-            editor && (
-              <HomepageEventEditor
-                data={editor.calendar}
-                house={{ timezone: data.house.timezone, rooms: editor.rooms }}
-                houseName={data.house.name}
-                isOwner={editor.isOwner}
-                siteId={data.site.id}
-                stayCalendar={editor.stayCalendar}
-              />
-            )
+            editor
+              ? (range) => (
+                  <HomepageEventEditor
+                    range={range}
+                    data={editor.calendar}
+                    house={{
+                      timezone: data.house.timezone,
+                      rooms: editor.rooms,
+                    }}
+                    houseName={data.house.name}
+                    isOwner={editor.isOwner}
+                    siteId={data.site.id}
+                    stayCalendar={editor.stayCalendar}
+                  />
+                )
+              : undefined
           }
           houseName={data.house.name}
           requestEnabled={stayRequestsEnabled}

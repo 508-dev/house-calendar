@@ -210,3 +210,98 @@ test("a date link opens its month on mobile and the controls fit above the grid"
     375,
   );
 });
+
+test("dragging across dates in reverse shows each day's status and preserves the date link", async ({
+  page,
+}) => {
+  await page.goto("/tokyo");
+  await waitForCalendarHydration(page);
+  const originalHash = new URL(page.url()).hash;
+  const dates = page.locator("[data-calendar-date]");
+  const first = dates.nth(2);
+  const last = dates.nth(5);
+  const start = await last.boundingBox();
+  const end = await first.boundingBox();
+  if (!start || !end) throw new Error("Expected visible dates for dragging.");
+
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, {
+    steps: 10,
+  });
+  await page.mouse.up();
+
+  const summary = page.getByRole("region", { name: "Selected dates" });
+  await expect(summary.getByRole("listitem")).toHaveCount(4);
+  await expect(
+    summary.getByRole("listitem").first().locator("time"),
+  ).toHaveAttribute(
+    "datetime",
+    (await first.getAttribute("data-calendar-date")) ?? "",
+  );
+  await expect(
+    summary.getByRole("listitem").last().locator("time"),
+  ).toHaveAttribute(
+    "datetime",
+    (await last.getAttribute("data-calendar-date")) ?? "",
+  );
+  for (let index = 2; index <= 5; index++) {
+    await expect(dates.nth(index)).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(
+    summary.getByRole("button", { name: "Create event for these dates" }),
+  ).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe(originalHash);
+
+  await summary.getByRole("button", { name: "Clear" }).click();
+  await expect(summary).toHaveCount(0);
+  await expect(selectedDatePanel(page)).toBeVisible();
+});
+
+test("touch viewers can pick both endpoints without dragging", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 375, height: 790 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/tokyo");
+    await waitForCalendarHydration(page);
+    const picker = page.getByRole("button", { name: "Select dates" });
+    await picker.tap();
+    await expect(page.getByText("Choose the first date.")).toBeVisible();
+    const dates = page.locator("[data-calendar-date]");
+    await dates.nth(1).tap();
+    await expect(page.getByText("Choose the last date.")).toBeVisible();
+    await dates.nth(3).tap();
+    const summary = page.getByRole("region", { name: "Selected dates" });
+    await expect(summary.getByRole("listitem")).toHaveCount(3);
+    await expect(picker).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    await context.close();
+  }
+});
+
+test("keyboard selection moves focus to the range summary", async ({
+  page,
+}) => {
+  await page.goto("/tokyo");
+  await waitForCalendarHydration(page);
+  const picker = page.getByRole("button", { name: "Select dates" });
+  await picker.focus();
+  await picker.press("Enter");
+  const dates = page.locator("[data-calendar-date]");
+  for (const index of [1, 3]) {
+    await dates.nth(index).focus();
+    await dates.nth(index).press("Enter");
+  }
+  const range = page.getByRole("region", { name: "Selected dates" });
+  await expect(range.getByRole("heading")).toBeFocused();
+  await range.getByRole("button", { name: "Clear" }).click();
+  await expect(picker).toBeFocused();
+});

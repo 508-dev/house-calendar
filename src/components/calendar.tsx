@@ -4,6 +4,7 @@ import { format, parseISO } from "date-fns";
 import type { FocusEvent, MouseEvent, ReactNode, UIEvent } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CalendarMonthNavigation } from "@/components/calendar-month-navigation";
+import { CalendarRangeSummary } from "@/components/calendar-range-summary";
 import type {
   AnchorRect,
   CalendarTimedNotes,
@@ -25,12 +26,18 @@ import {
   isAnchorVisibleInHorizontalScroller,
   resolveDayEventText,
 } from "@/components/calendar-utils";
+import {
+  type CalendarDateRange,
+  useCalendarRange,
+} from "@/components/use-calendar-range";
 import { currentDateInTimeZone, formatTimeInTimeZone } from "@/lib/house/date";
 import type { DailyAvailability } from "@/lib/house/types";
 
 type CalendarProps = {
   days: DailyAvailability[];
-  eventAction?: ReactNode;
+  eventAction?: (range?: CalendarDateRange) => ReactNode;
+  enableRangeSelection?: boolean;
+  availabilityComplete?: boolean;
   showMonthNavigation?: boolean;
   houseName: string;
   requestEnabled: boolean;
@@ -247,6 +254,8 @@ function scrollCalendarTo(
 export function Calendar({
   days,
   eventAction,
+  enableRangeSelection = false,
+  availabilityComplete = true,
   showMonthNavigation = false,
   houseName,
   requestEnabled,
@@ -275,13 +284,23 @@ export function Calendar({
   const [calendarScrollRevision, setCalendarScrollRevision] = useState(0);
   const [calendarViewportClipRect, setCalendarViewportClipRect] =
     useState<VerticalClipRect | null>(null);
+  const calendarSection = useRef<HTMLElement>(null);
+  const rangePicker = useRef<HTMLButtonElement>(null);
+  const focusRangeSummary = useRef(false);
   const calendarHorizontalScrollerRef = useRef<HTMLDivElement | null>(null);
   const calendarScrollerRef = useRef<HTMLDivElement | null>(null);
   const jumpScrollTop = useRef<number | null>(null);
   const previewPanelRef = useRef<HTMLDivElement | null>(null);
   const calendarScrollFrameRef = useRef<number | null>(null);
   const activePreviewRequestRef = useRef<PreviewRequest | null>(null);
-  const activePreviewRequest = hoverPreviewRequest ?? selectedPreviewRequest;
+  const dateSelection = useCalendarRange(enableRangeSelection, () => {
+    setSelectedPreviewRequest(null);
+    setHoverPreviewRequest(null);
+  });
+  const activePreviewRequest =
+    dateSelection.picking || dateSelection.range
+      ? null
+      : (hoverPreviewRequest ?? selectedPreviewRequest);
   const calendarViewportClipMeasurementKey = activePreviewRequest
     ? `${calendarScrollRevision}:${viewportSize.height}:${viewportSize.width}`
     : null;
@@ -420,6 +439,7 @@ export function Calendar({
     );
   };
   const selectDay = (dayDate: string, event: MouseEvent<HTMLButtonElement>) => {
+    dateSelection.clear();
     setSelectedDate(dayDate);
     updatePreviewFromClick(dayDate, event);
   };
@@ -630,6 +650,17 @@ export function Calendar({
     }
   }, [dateHashReady, selectedDate]);
 
+  useEffect(() => {
+    if (!focusRangeSummary.current || !dateSelection.range) return;
+    focusRangeSummary.current = false;
+    const headings = calendarSection.current?.querySelectorAll<HTMLElement>(
+      "[data-calendar-range-heading]",
+    );
+    Array.from(headings ?? [])
+      .find((heading) => heading.getClientRects().length > 0)
+      ?.focus();
+  }, [dateSelection.range]);
+
   function jumpToMonth(month: string, date?: string) {
     const scroller = calendarScrollerRef.current;
     if (!scroller) return;
@@ -705,8 +736,27 @@ export function Calendar({
     return null;
   }
 
+  const rangeSummary = dateSelection.range && (
+    <CalendarRangeSummary
+      range={dateSelection.range}
+      days={days}
+      complete={availabilityComplete}
+      onClear={() => {
+        dateSelection.clear();
+        rangePicker.current?.focus();
+      }}
+      statusDots={statusDotClasses}
+      eventAction={
+        dateSelection.dragging ? null : eventAction?.(dateSelection.range)
+      }
+    />
+  );
+
   return (
-    <section className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <section
+      ref={calendarSection}
+      className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
+    >
       <div className="min-w-0 self-start rounded-[1.75rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] shadow-[var(--app-shadow)]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-b border-[color:var(--app-card-border)] px-4 py-3 sm:px-6 sm:py-4">
           <h1 className="mr-auto min-w-0 text-2xl font-semibold tracking-[-0.04em] sm:text-3xl">
@@ -729,7 +779,7 @@ export function Calendar({
               </span>
             </div>
           )}
-          {eventAction ?? (
+          {eventAction?.() ?? (
             <div className="flex items-center gap-2 rounded-full border border-[color:var(--app-accent)]/25 bg-[color:var(--app-accent)]/10 px-3 py-1.5 text-xs font-semibold text-[var(--app-accent-strong)]">
               <span
                 className={`h-2.5 w-2.5 shrink-0 rounded-full ${requestEnabled ? "bg-emerald-500" : "bg-stone-400"}`}
@@ -740,6 +790,35 @@ export function Calendar({
         </div>
 
         <div className="p-3 sm:p-6">
+          {enableRangeSelection && (
+            <div className="mb-2 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
+              <button
+                ref={rangePicker}
+                type="button"
+                aria-pressed={dateSelection.picking}
+                onClick={dateSelection.togglePicker}
+                className="min-h-9 rounded-full px-2 text-sm font-semibold text-[var(--app-accent-strong)] hover:bg-[var(--app-accent)]/10 aria-pressed:bg-[var(--app-accent)]/10"
+              >
+                Select dates
+              </button>
+              {dateSelection.picking ? (
+                <p role="status" className="text-sm text-[var(--app-muted)]">
+                  {dateSelection.firstDate
+                    ? "Choose the last date."
+                    : "Choose the first date."}
+                </p>
+              ) : (
+                <p className="hidden text-xs text-[var(--app-muted)] lg:block">
+                  Drag across dates to select a range.
+                </p>
+              )}
+            </div>
+          )}
+          {rangeSummary && (
+            <div className="mb-4 rounded-2xl border border-[var(--app-card-border)] p-3 lg:hidden">
+              {rangeSummary}
+            </div>
+          )}
           <div className="min-w-0 pb-2">
             <div
               ref={calendarHorizontalScrollerRef}
@@ -762,7 +841,8 @@ export function Calendar({
                   onScroll={
                     showMonthNavigation ? updateVisibleMonth : undefined
                   }
-                  className="h-[70vh] overflow-y-auto pr-1 [mask-image:linear-gradient(to_bottom,transparent_0,black_1.25rem,black_calc(100%_-_1.25rem),transparent_100%)] sm:h-[78vh]"
+                  {...dateSelection.handlers}
+                  className={`${enableRangeSelection ? "select-none" : ""} h-[70vh] overflow-y-auto pr-1 [mask-image:linear-gradient(to_bottom,transparent_0,black_1.25rem,black_calc(100%_-_1.25rem),transparent_100%)] sm:h-[78vh]`}
                 >
                   <div className="space-y-2 px-1 pb-6">
                     {weeks.map((week) => (
@@ -799,7 +879,14 @@ export function Calendar({
                             }
 
                             const day = cell.day;
-                            const isSelected = selectedDay.date === day.date;
+                            const inRange =
+                              dateSelection.range !== undefined &&
+                              day.date >= dateSelection.range.startDate &&
+                              day.date <= dateSelection.range.endDate;
+                            const isSelected = dateSelection.range
+                              ? inRange
+                              : day.date ===
+                                (dateSelection.firstDate ?? selectedDay.date);
                             const isToday = day.date === today;
                             const isPastDay = isPastDate(day.date, today);
                             const isCarryoverMonthDay = week.monthMarker
@@ -809,11 +896,13 @@ export function Calendar({
                             const cellClasses = isPastDay
                               ? "cursor-pointer bg-stone-100 text-stone-500 ring-1 ring-stone-200 hover:bg-stone-200"
                               : statusClasses[day.status];
-                            const stateClasses = isSelected
-                              ? "ring-2 ring-[color:var(--app-foreground)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.65)]"
-                              : isToday
-                                ? "ring-2 ring-[color:var(--app-accent)]"
-                                : "";
+                            const stateClasses = inRange
+                              ? "outline-2 -outline-offset-4 outline-[var(--app-accent-strong)]"
+                              : isSelected
+                                ? "ring-2 ring-[color:var(--app-foreground)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.65)]"
+                                : isToday
+                                  ? "ring-2 ring-[color:var(--app-accent)]"
+                                  : "";
                             const roomBarClass = isPastDay
                               ? "bg-stone-300/80"
                               : "bg-white/75";
@@ -836,9 +925,15 @@ export function Calendar({
                                   aria-label={buildDayAriaLabel(day)}
                                   aria-pressed={isSelected}
                                   type="button"
-                                  onClick={(event) =>
-                                    selectDay(day.date, event)
-                                  }
+                                  onClick={(event) => {
+                                    if (dateSelection.chooseDate(day.date)) {
+                                      focusRangeSummary.current =
+                                        Boolean(dateSelection.firstDate) &&
+                                        event.detail === 0;
+                                    } else {
+                                      selectDay(day.date, event);
+                                    }
+                                  }}
                                   onFocus={(event) =>
                                     updatePreviewFromFocus(day.date, event)
                                   }
@@ -1024,7 +1119,15 @@ export function Calendar({
       ) : null}
 
       <aside className="space-y-4 lg:sticky lg:top-6 lg:h-fit">
-        <section className="rounded-[1.75rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-5 shadow-[var(--app-shadow)]">
+        {rangeSummary && (
+          <div className="hidden rounded-[1.75rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-5 shadow-[var(--app-shadow)] lg:block">
+            {rangeSummary}
+          </div>
+        )}
+        <section
+          hidden={Boolean(rangeSummary)}
+          className="rounded-[1.75rem] border border-[color:var(--app-card-border)] bg-[color:var(--app-card)] p-5 shadow-[var(--app-shadow)]"
+        >
           <p className="font-[family-name:var(--font-mono)] text-xs uppercase tracking-[0.28em] text-[var(--app-muted)]">
             Selected date
           </p>
