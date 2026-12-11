@@ -38,6 +38,17 @@ It is built for the case where you want trusted people to know whether a room or
 
 Full setup, config, and day-to-day development commands live in [DEVELOPMENT.md](./DEVELOPMENT.md).
 
+## Calendar Setup
+
+- **ICS for availability.** Give each house a private iCal feed URL. Manage
+  events in your calendar app, and house-calendar imports them for viewers.
+  [Configure ICS feeds](./DEPLOYMENT.md#ics-feeds-for-availability)
+- **Google OAuth for event creation.** Connect an owned Google Calendar to
+  create events from house admin or the API. Availability still comes from the
+  same calendar’s ICS feed. Google Personal mode is recommended for a sole
+  owner because it avoids the seven-day OAuth testing limit.
+  [Configure Google OAuth](./DEPLOYMENT.md#google-calendar-event-creation)
+
 ## Creating Calendar Events
 
 Create events in your source calendar or enable the optional Google Calendar
