@@ -244,6 +244,19 @@ config/config.json
 If your deployment needs to place the config somewhere else, set
 `HOUSE_CALENDAR_CONFIG_PATH` to that app-relative or absolute file path.
 
+## Sentry
+
+Set `SENTRY_DSN` in the app's runtime environment to the **Client Key (DSN)**
+for your Sentry project. The Sentry ingest host must be reachable from the app
+container. `SENTRY_ENVIRONMENT` optionally names the deployment. The default
+is `production` for the production build and `development` for local runs.
+
+The server sends grouped reports for calendar write failures, rejected
+structured stays, and unhandled server errors. Reports use fixed messages and
+allowlisted diagnostic tags. They exclude request bodies, cookies, guest
+details, calendar titles and dates, and raw exception messages. Local app
+logs remain the place to investigate individual failures.
+
 ## Config Rules For Deployment
 
 Keep the config split intact:

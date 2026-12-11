@@ -13,6 +13,7 @@ import {
   getGoogleOAuthSettings,
   getGoogleWriteTarget,
 } from "./google-calendar-settings";
+import { reportToSentry } from "./sentry";
 
 function adminRedirect(siteId: string, result: string) {
   return oauthRedirect(
@@ -78,6 +79,9 @@ export async function updateGoogleConnection(
       siteId,
       action,
     });
+    void reportToSentry("calendar_oauth_failed", {
+      reason: "connection_update",
+    });
     return adminRedirect(siteId, "failed");
   }
 }
@@ -123,6 +127,10 @@ export async function handleGoogleCalendarCallback(request: Request) {
     return adminRedirect(siteId, result);
   } catch {
     console.error("Google Calendar authorization failed.", { siteId });
+    void reportToSentry("calendar_oauth_failed", {
+      siteId,
+      reason: "callback",
+    });
     return siteId
       ? adminRedirect(siteId, "failed")
       : oauthError(
@@ -160,6 +168,10 @@ export async function getGoogleCalendarAdminData(
     console.error("Google Calendar connection state could not be loaded.", {
       siteId: site.site.id,
     });
+    void reportToSentry("calendar_oauth_failed", {
+      siteId: site.site.id,
+      reason: "connection_status",
+    });
     return { status: "unavailable" as const };
   }
 }
@@ -187,6 +199,10 @@ export async function getHomepageEventAccess(
   } catch {
     console.error("Homepage event access could not be loaded.", {
       siteId: site.site.id,
+    });
+    void reportToSentry("calendar_oauth_failed", {
+      siteId: site.site.id,
+      reason: "homepage_access",
     });
     return null;
   }
