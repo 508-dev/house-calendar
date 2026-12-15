@@ -15,6 +15,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiDemoRouteImport } from './routes/api/demo'
+import { Route as ApiBrowserDiagnosticsRouteImport } from './routes/api/browser-diagnostics'
 import { Route as AdminSetupRouteImport } from './routes/admin/setup'
 import { Route as AdminLogoutRouteImport } from './routes/admin/logout'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
@@ -59,6 +60,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiDemoRoute = ApiDemoRouteImport.update({
   id: '/api/demo',
   path: '/api/demo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBrowserDiagnosticsRoute = ApiBrowserDiagnosticsRouteImport.update({
+  id: '/api/browser-diagnostics',
+  path: '/api/browser-diagnostics',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminSetupRoute = AdminSetupRouteImport.update({
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/admin/login': typeof AdminLoginRouteWithChildren
   '/admin/logout': typeof AdminLogoutRoute
   '/admin/setup': typeof AdminSetupRouteWithChildren
+  '/api/browser-diagnostics': typeof ApiBrowserDiagnosticsRoute
   '/api/demo': typeof ApiDemoRoute
   '/api/health': typeof ApiHealthRoute
   '/admin/': typeof AdminIndexRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/admin/login': typeof AdminLoginRouteWithChildren
   '/admin/logout': typeof AdminLogoutRoute
   '/admin/setup': typeof AdminSetupRouteWithChildren
+  '/api/browser-diagnostics': typeof ApiBrowserDiagnosticsRoute
   '/api/demo': typeof ApiDemoRoute
   '/api/health': typeof ApiHealthRoute
   '/admin': typeof AdminIndexRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/admin/login': typeof AdminLoginRouteWithChildren
   '/admin/logout': typeof AdminLogoutRoute
   '/admin/setup': typeof AdminSetupRouteWithChildren
+  '/api/browser-diagnostics': typeof ApiBrowserDiagnosticsRoute
   '/api/demo': typeof ApiDemoRoute
   '/api/health': typeof ApiHealthRoute
   '/admin/': typeof AdminIndexRoute
@@ -219,6 +228,7 @@ export interface FileRouteTypes {
     | '/admin/login'
     | '/admin/logout'
     | '/admin/setup'
+    | '/api/browser-diagnostics'
     | '/api/demo'
     | '/api/health'
     | '/admin/'
@@ -241,6 +251,7 @@ export interface FileRouteTypes {
     | '/admin/login'
     | '/admin/logout'
     | '/admin/setup'
+    | '/api/browser-diagnostics'
     | '/api/demo'
     | '/api/health'
     | '/admin'
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | '/admin/login'
     | '/admin/logout'
     | '/admin/setup'
+    | '/api/browser-diagnostics'
     | '/api/demo'
     | '/api/health'
     | '/admin/'
@@ -283,6 +295,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SiteIdRoute: typeof SiteIdRouteWithChildren
   AdminRoute: typeof AdminRouteWithChildren
+  ApiBrowserDiagnosticsRoute: typeof ApiBrowserDiagnosticsRoute
   ApiDemoRoute: typeof ApiDemoRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiSitesSiteIdEventsRoute: typeof ApiSitesSiteIdEventsRoute
@@ -330,6 +343,13 @@ declare module '@tanstack/react-router' {
       path: '/api/demo'
       fullPath: '/api/demo'
       preLoaderRoute: typeof ApiDemoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/browser-diagnostics': {
+      id: '/api/browser-diagnostics'
+      path: '/api/browser-diagnostics'
+      fullPath: '/api/browser-diagnostics'
+      preLoaderRoute: typeof ApiBrowserDiagnosticsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/setup': {
@@ -521,6 +541,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SiteIdRoute: SiteIdRouteWithChildren,
   AdminRoute: AdminRouteWithChildren,
+  ApiBrowserDiagnosticsRoute: ApiBrowserDiagnosticsRoute,
   ApiDemoRoute: ApiDemoRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiSitesSiteIdEventsRoute: ApiSitesSiteIdEventsRoute,

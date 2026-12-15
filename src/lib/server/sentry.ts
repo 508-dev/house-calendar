@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { BrowserDiagnostic } from "@/lib/browser-diagnostics";
 
 const incidents = {
   stay_rejected: { level: "warning", message: "Calendar stay rejected" },
@@ -14,6 +15,14 @@ const incidents = {
     level: "error",
     message: "Google Calendar authorization failed",
   },
+  browser_uncaught_error: {
+    level: "error",
+    message: "Unhandled house-calendar browser error",
+  },
+  browser_unhandled_rejection: {
+    level: "error",
+    message: "Unhandled house-calendar browser rejection",
+  },
   server_error: {
     level: "error",
     message: "Unhandled house-calendar server error",
@@ -22,19 +31,16 @@ const incidents = {
 
 type Incident = keyof typeof incidents;
 
-type SentryTags = {
-  siteId?: string;
-  reason?:
-    | "room_not_configured"
-    | "stay_title_unrecognized"
-    | "invalid_stay"
-    | "connection_update"
-    | "callback"
-    | "connection_status"
-    | "homepage_access";
-  accommodation?: "room" | "house" | "unassigned";
-  stayStatus?: "confirmed" | "tentative";
-};
+type ServerIncident = Exclude<Incident, BrowserDiagnostic>;
+
+type SentryReason =
+  | "room_not_configured"
+  | "stay_title_unrecognized"
+  | "invalid_stay"
+  | "connection_update"
+  | "callback"
+  | "connection_status"
+  | "homepage_access";
 
 function ingestionTarget(dsn: string) {
   if (!URL.canParse(dsn)) return null;
@@ -53,14 +59,27 @@ function ingestionTarget(dsn: string) {
   return { endpoint, key: url.username };
 }
 
-export async function reportToSentry(
-  incident: Incident,
-  tags: SentryTags = {},
-) {
-  const dsn = process.env.SENTRY_DSN?.trim();
-  if (!dsn) return;
+export function browserDiagnosticsConfigured() {
+  return Boolean(ingestionTarget(process.env.SENTRY_BROWSER_DSN?.trim() ?? ""));
+}
 
-  const target = ingestionTarget(dsn);
+export function reportToSentry(
+  incident: ServerIncident,
+  reason?: SentryReason,
+) {
+  return sendDiagnostic(process.env.SENTRY_DSN, incident, reason);
+}
+
+export function reportBrowserDiagnostic(incident: BrowserDiagnostic) {
+  return sendDiagnostic(process.env.SENTRY_BROWSER_DSN, incident);
+}
+
+async function sendDiagnostic(
+  dsn: string | undefined,
+  incident: Incident,
+  reason?: SentryReason,
+) {
+  const target = ingestionTarget(dsn?.trim() ?? "");
   if (!target) return;
 
   const id = randomUUID().replaceAll("-", "");
@@ -76,14 +95,8 @@ export async function reportToSentry(
       process.env.SENTRY_ENVIRONMENT?.trim() ||
       (process.env.NODE_ENV === "production" ? "production" : "development"),
     ...incidents[incident],
-    fingerprint: tags.reason ? [incident, tags.reason] : [incident],
-    tags: {
-      incident,
-      site_id: tags.siteId,
-      reason: tags.reason,
-      accommodation: tags.accommodation,
-      stay_status: tags.stayStatus,
-    },
+    fingerprint: reason ? [incident, reason] : [incident],
+    tags: { incident, reason },
   };
   const body = [
     JSON.stringify({ event_id: id, sent_at: now.toISOString() }),

@@ -24,6 +24,7 @@ if (!configuredBaseUrl && resolvedPort) {
   process.env.HOUSE_CALENDAR_CONFIG_PATH = "config/config.example.json";
   process.env.PLAYWRIGHT_BASE_URL = baseURL;
   process.env.WORKTREE_DEV_PORT = String(resolvedPort);
+  process.env.PLAYWRIGHT_DIAGNOSTICS_FIXTURE = "1";
 }
 
 export default defineConfig({
@@ -43,6 +44,10 @@ export default defineConfig({
     ? undefined
     : {
         command: "bun dev",
+        env: {
+          SENTRY_DSN: "",
+          SENTRY_BROWSER_DSN: "http://fixture-key@127.0.0.1:1/1",
+        },
         reuseExistingServer,
         timeout: 120_000,
         url: `${baseURL}/api/health`,

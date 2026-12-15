@@ -59,12 +59,10 @@ function failure(status: number, code: string, message: string) {
 }
 
 export async function createCalendarEvent(request: Request, siteId: string) {
-  let configuredSiteId: string | undefined;
   try {
     const authorization = request.headers.get("Authorization");
     const settings = getGoogleOAuthSettings();
     const site = await loadSiteConfig(siteId);
-    configuredSiteId = site?.site.id;
     const target = site ? getGoogleWriteTarget(site) : null;
     let delegatedUserId: number | undefined;
     if (authorization !== null) {
@@ -141,7 +139,7 @@ export async function createCalendarEvent(request: Request, siteId: string) {
         stayStatus: structured?.stay.status ?? ("confirmed" as const),
       };
       console.warn("Google Calendar structured stay rejected.", tags);
-      void reportToSentry("stay_rejected", tags);
+      void reportToSentry("stay_rejected", tags.reason);
       return failure(
         400,
         "invalid_event",
@@ -213,7 +211,7 @@ export async function createCalendarEvent(request: Request, siteId: string) {
     }
     if (result.kind === "missing") return invalidStay();
     if (result.kind === "calendar_access") {
-      void reportToSentry("calendar_access_denied", { siteId });
+      void reportToSentry("calendar_access_denied");
       return failure(
         502,
         "google_calendar_access",
@@ -242,7 +240,7 @@ export async function createCalendarEvent(request: Request, siteId: string) {
     });
   } catch {
     console.error("Google Calendar event creation failed.", { siteId });
-    void reportToSentry("calendar_write_failed", { siteId: configuredSiteId });
+    void reportToSentry("calendar_write_failed");
     return failure(
       502,
       "google_unavailable",

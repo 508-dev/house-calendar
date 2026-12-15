@@ -357,11 +357,18 @@ This layer should grow to include:
 
 ### Error monitoring
 
-A deployment can send server errors and Calendar write incidents to its own
-Sentry project. The Nitro hook reports unexpected server failures, and the
-Calendar service reports known write rejects by reason. Reports contain fixed
-messages and allowlisted tags. The server keeps request and calendar contents
-out of the monitoring payload.
+The Nitro hook reports unexpected server failures. Calendar handlers report
+provider failures and rejected structured stays. The server reporter uses
+`SENTRY_DSN` and constructs events from fixed incident and reason codes.
+
+A separate server-side `SENTRY_BROWSER_DSN` enables the public browser
+diagnostics preference. It starts off, records a first-party consent choice,
+and is disabled by Global Privacy Control. The browser reporter submits only
+a fixed error category. The same-origin relay checks consent, GPC and the
+category, then forwards a fresh envelope without any browser request data.
+The relay caps delivery by category without holding client identifiers.
+Both transports exclude raw errors, inputs, URLs, identities, tracing,
+profiling and replay.
 
 ## Admin Auth Model
 
