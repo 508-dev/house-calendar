@@ -5,11 +5,14 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { BrowserDiagnosticsPreferences } from "@/components/browser-diagnostics-preferences";
+import { getBrowserDiagnostics } from "@/lib/server/start/browser-diagnostics";
 import { cn } from "@/lib/utils";
 import appCss from "../app/globals.css?url";
 
 export const Route = createRootRoute({
   component: RootComponent,
+  loader: () => getBrowserDiagnostics(),
   head: () => ({
     links: [
       {
@@ -49,9 +52,15 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  const diagnostics = Route.useLoaderData();
   return (
     <RootDocument>
       <Outlet />
+      {diagnostics?.enabled && (
+        <BrowserDiagnosticsPreferences
+          globalPrivacyControl={diagnostics.globalPrivacyControl}
+        />
+      )}
     </RootDocument>
   );
 }

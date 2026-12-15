@@ -246,16 +246,24 @@ If your deployment needs to place the config somewhere else, set
 
 ## Sentry
 
-Set `SENTRY_DSN` in the app's runtime environment to the **Client Key (DSN)**
-for your Sentry project. The Sentry ingest host must be reachable from the app
-container. `SENTRY_ENVIRONMENT` optionally names the deployment. The default
-is `production` for the production build and `development` for local runs.
+Set `SENTRY_DSN` as a runtime secret to enable grouped server reports for
+calendar write failures, rejected structured stays, and unexpected server
+errors. Set `SENTRY_BROWSER_DSN` separately to enable the opt-in **Browser
+diagnostics** control. Give the browser relay its own Sentry project key.
+For Moo deployments, get the appropriate keys from the Moo Infra owner for
+`https://sentry.travelwithmoo.com`. Store both values on the server. The public
+configuration only shares whether browser diagnostics are available.
 
-The server sends grouped reports for calendar write failures, rejected
-structured stays, and unhandled server errors. Reports use fixed messages and
-allowlisted diagnostic tags. They exclude request bodies, cookies, guest
-details, calendar titles and dates, and raw exception messages. Local app
-logs remain the place to investigate individual failures.
+Each reporter is disabled if its key is unset or malformed.
+`SENTRY_ENVIRONMENT` optionally names the deployment. The default is
+`production` for the production build and `development` for local runs.
+
+Browser diagnostics start off. Visitors can allow, decline, or turn off
+sharing from the footer. Global Privacy Control disables browser reporting.
+The browser sends only a fixed error category through a same-origin relay.
+Sentry receives fixed messages and approved diagnostic codes. Neither reporter
+sends raw errors, request metadata, user or house identifiers, or calendar
+details. Use local app logs to investigate individual server failures.
 
 ## Config Rules For Deployment
 

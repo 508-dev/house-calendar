@@ -17,6 +17,7 @@ It is built for the case where you want trusted people to know whether a room or
 - Gives the owner password-based admin access with manual sync and invitations for selected houses or all houses
 - Can optionally create events in an owner’s Google Calendar from admin or the API
 - Protects admin login with configurable app-level throttling and optional Cloudflare Turnstile
+- Supports optional error reporting with a separate [browser diagnostics opt-in](./DEPLOYMENT.md#sentry)
 
 ## Docs
 
