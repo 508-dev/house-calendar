@@ -47,6 +47,12 @@ test("browser diagnostics require consent and stop after withdrawal", async ({
   page,
 }, testInfo) => {
   await listenForDiagnostics(page);
+  const hydrationWarnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("hydrated but")) {
+      hydrationWarnings.push(message.text());
+    }
+  });
   await page.goto("/tokyo");
   const preferences = page.getByRole("button", { name: "Browser diagnostics" });
   await preferences.click();
@@ -92,15 +98,23 @@ test("browser diagnostics require consent and stop after withdrawal", async ({
     ];
   });
   expect(afterWithdrawal).toEqual(["browser_uncaught_error"]);
+  expect(hydrationWarnings).toEqual([]);
 });
 
 test("Global Privacy Control overrides an existing allow choice", async ({
+  baseURL,
   page,
 }) => {
   await listenForDiagnostics(page);
+  await page.context().addCookies([
+    {
+      name: "house_browser_diagnostics",
+      value: "v1.allow",
+      url: new URL("/", baseURL).href,
+    },
+  ]);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "globalPrivacyControl", { value: true });
-    document.cookie = "house_browser_diagnostics=v1.allow; Path=/";
   });
   await page.goto("/tokyo");
   await page.getByRole("button", { name: "Browser diagnostics" }).click();

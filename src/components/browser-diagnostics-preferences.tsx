@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   type BrowserDiagnostic,
   browserDiagnosticHeader,
@@ -8,14 +8,12 @@ import {
 } from "@/lib/browser-diagnostics";
 import { Button } from "./ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "./ui/dialog";
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTrigger,
+} from "./ui/popover";
 
 function browserPrivacyControl() {
   return (
@@ -34,17 +32,17 @@ export function BrowserDiagnosticsPreferences({
   const [browserBlocks, setBrowserBlocks] = useState(false);
   const blocked = globalPrivacyControl || browserBlocks;
 
-  function readPreference() {
+  const readPreference = useCallback(() => {
     setBrowserBlocks(browserPrivacyControl());
     setAllowed(hasBrowserDiagnosticsConsent(document.cookie));
-  }
+  }, []);
 
   useEffect(() => {
     readPreference();
     setReady(true);
     window.addEventListener("focus", readPreference);
     return () => window.removeEventListener("focus", readPreference);
-  }, []);
+  }, [readPreference]);
 
   useEffect(() => {
     if (!allowed || blocked) return;
@@ -80,6 +78,7 @@ export function BrowserDiagnosticsPreferences({
   }, [allowed, blocked]);
 
   function choose(allow: boolean) {
+    // biome-ignore lint/suspicious/noDocumentCookie: Persist the consent choice in browsers without Cookie Store support.
     document.cookie = browserDiagnosticsCookie(
       allow && !blocked && !browserPrivacyControl(),
       window.location.protocol === "https:",
@@ -89,12 +88,12 @@ export function BrowserDiagnosticsPreferences({
 
   return (
     <footer className="mx-auto flex max-w-7xl justify-end px-4 py-4 sm:px-6 lg:px-8">
-      <Dialog
+      <Popover
         onOpenChange={(open) => {
           if (open) readPreference();
         }}
       >
-        <DialogTrigger asChild>
+        <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="sm"
@@ -103,15 +102,26 @@ export function BrowserDiagnosticsPreferences({
           >
             Browser diagnostics
           </Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader className="pr-6">
-            <DialogTitle>Browser diagnostics</DialogTitle>
-            <DialogDescription>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          side="top"
+          sideOffset={8}
+          aria-labelledby="browser-diagnostics-title"
+          className="w-88 max-w-[calc(100vw_-_2rem)] gap-3 p-4"
+        >
+          <PopoverHeader className="gap-1">
+            <h2
+              id="browser-diagnostics-title"
+              className="text-base font-semibold"
+            >
+              Browser diagnostics
+            </h2>
+            <PopoverDescription>
               Share the type of unexpected browser error to help fix bugs.
               Reports exclude error text, page addresses, and calendar data.
-            </DialogDescription>
-          </DialogHeader>
+            </PopoverDescription>
+          </PopoverHeader>
           <p aria-live="polite" className="text-sm font-medium">
             {blocked
               ? "Off · Global Privacy Control is active"
@@ -120,18 +130,19 @@ export function BrowserDiagnosticsPreferences({
                 : "Off for this browser"}
           </p>
           {!blocked && (
-            <DialogFooter>
-              <Button
-                variant={allowed ? "default" : "outline"}
-                onClick={() => choose(false)}
-              >
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => choose(false)}>
                 {allowed ? "Turn off" : "Decline"}
               </Button>
-              {!allowed && <Button onClick={() => choose(true)}>Allow</Button>}
-            </DialogFooter>
+              {!allowed && (
+                <Button variant="outline" onClick={() => choose(true)}>
+                  Allow
+                </Button>
+              )}
+            </div>
           )}
-        </DialogContent>
-      </Dialog>
+        </PopoverContent>
+      </Popover>
     </footer>
   );
 }
