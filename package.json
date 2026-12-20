@@ -29,8 +29,8 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "4.2.4",
-    "@tanstack/react-router": "1.169.2",
-    "@tanstack/react-start": "1.167.65",
+    "@tanstack/react-router": "1.170.41",
+    "@tanstack/react-start": "1.168.60",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
@@ -51,7 +51,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.4.13",
     "@playwright/test": "^1.59.1",
-    "@tanstack/router-plugin": "1.167.35",
+    "@tanstack/router-plugin": "1.168.42",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -60,7 +60,7 @@
     "drizzle-kit": "^0.31.10",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vite": "8.0.16"
+    "vite": "8.1.7"
   },
   "ignoreScripts": [
     "sharp",
