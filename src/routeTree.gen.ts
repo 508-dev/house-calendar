@@ -9,32 +9,32 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as AdminRouteImport } from './routes/admin'
-import { Route as SiteIdRouteImport } from './routes/$siteId'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AdminIndexRouteImport } from './routes/admin/index'
-import { Route as ApiHealthRouteImport } from './routes/api/health'
-import { Route as ApiDemoRouteImport } from './routes/api/demo'
-import { Route as ApiBrowserDiagnosticsRouteImport } from './routes/api/browser-diagnostics'
-import { Route as AdminSetupRouteImport } from './routes/admin/setup'
-import { Route as AdminLogoutRouteImport } from './routes/admin/logout'
-import { Route as AdminLoginRouteImport } from './routes/admin/login'
-import { Route as AdminSiteIdRouteImport } from './routes/admin/$siteId'
+import { Route as SiteIdRouteImport } from './routes/$siteId'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as SiteIdViewerAccessRouteImport } from './routes/$siteId/viewer-access'
-import { Route as AdminSetupSubmitRouteImport } from './routes/admin/setup/submit'
-import { Route as AdminLoginSubmitRouteImport } from './routes/admin/login/submit'
-import { Route as AdminGoogleCalendarCallbackRouteImport } from './routes/admin/google-calendar/callback'
-import { Route as AdminAccountsProfileRouteImport } from './routes/admin/accounts/profile'
-import { Route as AdminAccountsManageRouteImport } from './routes/admin/accounts/manage'
-import { Route as AdminAccountsInviteRouteImport } from './routes/admin/accounts/invite'
-import { Route as AdminSiteIdSyncRouteImport } from './routes/admin/$siteId/sync'
-import { Route as AdminSiteIdPasswordRouteImport } from './routes/admin/$siteId/password'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminSiteIdRouteImport } from './routes/admin/$siteId'
+import { Route as AdminLoginRouteImport } from './routes/admin/login'
+import { Route as AdminLogoutRouteImport } from './routes/admin/logout'
+import { Route as AdminSetupRouteImport } from './routes/admin/setup'
+import { Route as ApiBrowserDiagnosticsRouteImport } from './routes/api/browser-diagnostics'
+import { Route as ApiDemoRouteImport } from './routes/api/demo'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as AdminSiteIdGoogleCalendarRouteImport } from './routes/admin/$siteId/google-calendar'
+import { Route as AdminSiteIdPasswordRouteImport } from './routes/admin/$siteId/password'
+import { Route as AdminSiteIdSyncRouteImport } from './routes/admin/$siteId/sync'
+import { Route as AdminAccountsInviteRouteImport } from './routes/admin/accounts/invite'
+import { Route as AdminAccountsManageRouteImport } from './routes/admin/accounts/manage'
+import { Route as AdminAccountsProfileRouteImport } from './routes/admin/accounts/profile'
+import { Route as AdminGoogleCalendarCallbackRouteImport } from './routes/admin/google-calendar/callback'
+import { Route as AdminLoginSubmitRouteImport } from './routes/admin/login/submit'
+import { Route as AdminSetupSubmitRouteImport } from './routes/admin/setup/submit'
 import { Route as ApiSitesSiteIdEventsRouteImport } from './routes/api/sites/$siteId/events'
 
-const AdminRoute = AdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SiteIdRoute = SiteIdRouteImport.update({
@@ -42,44 +42,19 @@ const SiteIdRoute = SiteIdRouteImport.update({
   path: '/$siteId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
+} as any)
+const SiteIdViewerAccessRoute = SiteIdViewerAccessRouteImport.update({
+  id: '/viewer-access',
+  path: '/viewer-access',
+  getParentRoute: () => SiteIdRoute,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => AdminRoute,
-} as any)
-const ApiHealthRoute = ApiHealthRouteImport.update({
-  id: '/api/health',
-  path: '/api/health',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiDemoRoute = ApiDemoRouteImport.update({
-  id: '/api/demo',
-  path: '/api/demo',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBrowserDiagnosticsRoute = ApiBrowserDiagnosticsRouteImport.update({
-  id: '/api/browser-diagnostics',
-  path: '/api/browser-diagnostics',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminSetupRoute = AdminSetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminLogoutRoute = AdminLogoutRouteImport.update({
-  id: '/logout',
-  path: '/logout',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminLoginRoute = AdminLoginRouteImport.update({
-  id: '/login',
-  path: '/login',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminSiteIdRoute = AdminSiteIdRouteImport.update({
@@ -87,51 +62,35 @@ const AdminSiteIdRoute = AdminSiteIdRouteImport.update({
   path: '/$siteId',
   getParentRoute: () => AdminRoute,
 } as any)
-const SiteIdViewerAccessRoute = SiteIdViewerAccessRouteImport.update({
-  id: '/viewer-access',
-  path: '/viewer-access',
-  getParentRoute: () => SiteIdRoute,
-} as any)
-const AdminSetupSubmitRoute = AdminSetupSubmitRouteImport.update({
-  id: '/submit',
-  path: '/submit',
-  getParentRoute: () => AdminSetupRoute,
-} as any)
-const AdminLoginSubmitRoute = AdminLoginSubmitRouteImport.update({
-  id: '/submit',
-  path: '/submit',
-  getParentRoute: () => AdminLoginRoute,
-} as any)
-const AdminGoogleCalendarCallbackRoute =
-  AdminGoogleCalendarCallbackRouteImport.update({
-    id: '/google-calendar/callback',
-    path: '/google-calendar/callback',
-    getParentRoute: () => AdminRoute,
-  } as any)
-const AdminAccountsProfileRoute = AdminAccountsProfileRouteImport.update({
-  id: '/accounts/profile',
-  path: '/accounts/profile',
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminAccountsManageRoute = AdminAccountsManageRouteImport.update({
-  id: '/accounts/manage',
-  path: '/accounts/manage',
+const AdminLogoutRoute = AdminLogoutRouteImport.update({
+  id: '/logout',
+  path: '/logout',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminAccountsInviteRoute = AdminAccountsInviteRouteImport.update({
-  id: '/accounts/invite',
-  path: '/accounts/invite',
+const AdminSetupRoute = AdminSetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminSiteIdSyncRoute = AdminSiteIdSyncRouteImport.update({
-  id: '/sync',
-  path: '/sync',
-  getParentRoute: () => AdminSiteIdRoute,
+const ApiBrowserDiagnosticsRoute = ApiBrowserDiagnosticsRouteImport.update({
+  id: '/api/browser-diagnostics',
+  path: '/api/browser-diagnostics',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AdminSiteIdPasswordRoute = AdminSiteIdPasswordRouteImport.update({
-  id: '/password',
-  path: '/password',
-  getParentRoute: () => AdminSiteIdRoute,
+const ApiDemoRoute = ApiDemoRouteImport.update({
+  id: '/api/demo',
+  path: '/api/demo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AdminSiteIdGoogleCalendarRoute =
   AdminSiteIdGoogleCalendarRouteImport.update({
@@ -139,6 +98,47 @@ const AdminSiteIdGoogleCalendarRoute =
     path: '/google-calendar',
     getParentRoute: () => AdminSiteIdRoute,
   } as any)
+const AdminSiteIdPasswordRoute = AdminSiteIdPasswordRouteImport.update({
+  id: '/password',
+  path: '/password',
+  getParentRoute: () => AdminSiteIdRoute,
+} as any)
+const AdminSiteIdSyncRoute = AdminSiteIdSyncRouteImport.update({
+  id: '/sync',
+  path: '/sync',
+  getParentRoute: () => AdminSiteIdRoute,
+} as any)
+const AdminAccountsInviteRoute = AdminAccountsInviteRouteImport.update({
+  id: '/accounts/invite',
+  path: '/accounts/invite',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountsManageRoute = AdminAccountsManageRouteImport.update({
+  id: '/accounts/manage',
+  path: '/accounts/manage',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountsProfileRoute = AdminAccountsProfileRouteImport.update({
+  id: '/accounts/profile',
+  path: '/accounts/profile',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminGoogleCalendarCallbackRoute =
+  AdminGoogleCalendarCallbackRouteImport.update({
+    id: '/google-calendar/callback',
+    path: '/google-calendar/callback',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminLoginSubmitRoute = AdminLoginSubmitRouteImport.update({
+  id: '/submit',
+  path: '/submit',
+  getParentRoute: () => AdminLoginRoute,
+} as any)
+const AdminSetupSubmitRoute = AdminSetupSubmitRouteImport.update({
+  id: '/submit',
+  path: '/submit',
+  getParentRoute: () => AdminSetupRoute,
+} as any)
 const ApiSitesSiteIdEventsRoute = ApiSitesSiteIdEventsRouteImport.update({
   id: '/api/sites/$siteId/events',
   path: '/api/sites/$siteId/events',
@@ -303,11 +303,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$siteId': {
@@ -317,60 +317,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SiteIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/$siteId/viewer-access': {
+      id: '/$siteId/viewer-access'
+      path: '/viewer-access'
+      fullPath: '/$siteId/viewer-access'
+      preLoaderRoute: typeof SiteIdViewerAccessRouteImport
+      parentRoute: typeof SiteIdRoute
     }
     '/admin/': {
       id: '/admin/'
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/api/health': {
-      id: '/api/health'
-      path: '/api/health'
-      fullPath: '/api/health'
-      preLoaderRoute: typeof ApiHealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/demo': {
-      id: '/api/demo'
-      path: '/api/demo'
-      fullPath: '/api/demo'
-      preLoaderRoute: typeof ApiDemoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/browser-diagnostics': {
-      id: '/api/browser-diagnostics'
-      path: '/api/browser-diagnostics'
-      fullPath: '/api/browser-diagnostics'
-      preLoaderRoute: typeof ApiBrowserDiagnosticsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin/setup': {
-      id: '/admin/setup'
-      path: '/setup'
-      fullPath: '/admin/setup'
-      preLoaderRoute: typeof AdminSetupRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/logout': {
-      id: '/admin/logout'
-      path: '/logout'
-      fullPath: '/admin/logout'
-      preLoaderRoute: typeof AdminLogoutRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/login': {
-      id: '/admin/login'
-      path: '/login'
-      fullPath: '/admin/login'
-      preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/$siteId': {
@@ -380,60 +345,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSiteIdRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/$siteId/viewer-access': {
-      id: '/$siteId/viewer-access'
-      path: '/viewer-access'
-      fullPath: '/$siteId/viewer-access'
-      preLoaderRoute: typeof SiteIdViewerAccessRouteImport
-      parentRoute: typeof SiteIdRoute
-    }
-    '/admin/setup/submit': {
-      id: '/admin/setup/submit'
-      path: '/submit'
-      fullPath: '/admin/setup/submit'
-      preLoaderRoute: typeof AdminSetupSubmitRouteImport
-      parentRoute: typeof AdminSetupRoute
-    }
-    '/admin/login/submit': {
-      id: '/admin/login/submit'
-      path: '/submit'
-      fullPath: '/admin/login/submit'
-      preLoaderRoute: typeof AdminLoginSubmitRouteImport
-      parentRoute: typeof AdminLoginRoute
-    }
-    '/admin/google-calendar/callback': {
-      id: '/admin/google-calendar/callback'
-      path: '/google-calendar/callback'
-      fullPath: '/admin/google-calendar/callback'
-      preLoaderRoute: typeof AdminGoogleCalendarCallbackRouteImport
+    '/admin/login': {
+      id: '/admin/login'
+      path: '/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/accounts/profile': {
-      id: '/admin/accounts/profile'
-      path: '/accounts/profile'
-      fullPath: '/admin/accounts/profile'
-      preLoaderRoute: typeof AdminAccountsProfileRouteImport
+    '/admin/logout': {
+      id: '/admin/logout'
+      path: '/logout'
+      fullPath: '/admin/logout'
+      preLoaderRoute: typeof AdminLogoutRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/accounts/manage': {
-      id: '/admin/accounts/manage'
-      path: '/accounts/manage'
-      fullPath: '/admin/accounts/manage'
-      preLoaderRoute: typeof AdminAccountsManageRouteImport
+    '/admin/setup': {
+      id: '/admin/setup'
+      path: '/setup'
+      fullPath: '/admin/setup'
+      preLoaderRoute: typeof AdminSetupRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/accounts/invite': {
-      id: '/admin/accounts/invite'
-      path: '/accounts/invite'
-      fullPath: '/admin/accounts/invite'
-      preLoaderRoute: typeof AdminAccountsInviteRouteImport
-      parentRoute: typeof AdminRoute
+    '/api/browser-diagnostics': {
+      id: '/api/browser-diagnostics'
+      path: '/api/browser-diagnostics'
+      fullPath: '/api/browser-diagnostics'
+      preLoaderRoute: typeof ApiBrowserDiagnosticsRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/admin/$siteId/sync': {
-      id: '/admin/$siteId/sync'
-      path: '/sync'
-      fullPath: '/admin/$siteId/sync'
-      preLoaderRoute: typeof AdminSiteIdSyncRouteImport
+    '/api/demo': {
+      id: '/api/demo'
+      path: '/api/demo'
+      fullPath: '/api/demo'
+      preLoaderRoute: typeof ApiDemoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/$siteId/google-calendar': {
+      id: '/admin/$siteId/google-calendar'
+      path: '/google-calendar'
+      fullPath: '/admin/$siteId/google-calendar'
+      preLoaderRoute: typeof AdminSiteIdGoogleCalendarRouteImport
       parentRoute: typeof AdminSiteIdRoute
     }
     '/admin/$siteId/password': {
@@ -443,12 +401,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSiteIdPasswordRouteImport
       parentRoute: typeof AdminSiteIdRoute
     }
-    '/admin/$siteId/google-calendar': {
-      id: '/admin/$siteId/google-calendar'
-      path: '/google-calendar'
-      fullPath: '/admin/$siteId/google-calendar'
-      preLoaderRoute: typeof AdminSiteIdGoogleCalendarRouteImport
+    '/admin/$siteId/sync': {
+      id: '/admin/$siteId/sync'
+      path: '/sync'
+      fullPath: '/admin/$siteId/sync'
+      preLoaderRoute: typeof AdminSiteIdSyncRouteImport
       parentRoute: typeof AdminSiteIdRoute
+    }
+    '/admin/accounts/invite': {
+      id: '/admin/accounts/invite'
+      path: '/accounts/invite'
+      fullPath: '/admin/accounts/invite'
+      preLoaderRoute: typeof AdminAccountsInviteRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/accounts/manage': {
+      id: '/admin/accounts/manage'
+      path: '/accounts/manage'
+      fullPath: '/admin/accounts/manage'
+      preLoaderRoute: typeof AdminAccountsManageRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/accounts/profile': {
+      id: '/admin/accounts/profile'
+      path: '/accounts/profile'
+      fullPath: '/admin/accounts/profile'
+      preLoaderRoute: typeof AdminAccountsProfileRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/google-calendar/callback': {
+      id: '/admin/google-calendar/callback'
+      path: '/google-calendar/callback'
+      fullPath: '/admin/google-calendar/callback'
+      preLoaderRoute: typeof AdminGoogleCalendarCallbackRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/login/submit': {
+      id: '/admin/login/submit'
+      path: '/submit'
+      fullPath: '/admin/login/submit'
+      preLoaderRoute: typeof AdminLoginSubmitRouteImport
+      parentRoute: typeof AdminLoginRoute
+    }
+    '/admin/setup/submit': {
+      id: '/admin/setup/submit'
+      path: '/submit'
+      fullPath: '/admin/setup/submit'
+      preLoaderRoute: typeof AdminSetupSubmitRouteImport
+      parentRoute: typeof AdminSetupRoute
     }
     '/api/sites/$siteId/events': {
       id: '/api/sites/$siteId/events'
