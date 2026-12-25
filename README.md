@@ -73,6 +73,7 @@ for the selected nights. Use **Timed event** for logistics. The
 Owner can use **Other all-day** to write a custom title.
 
 - Use all-day events for stays and occupancy, such as `Someone stays (guest room)` or `Someone stays (whole house)`.
+- For a whole-house stay, you can also write `Guest family - whole house`, `Guest family: whole house`, or `Guest family (whole house)`. Dashes, slashes, pipes, commas, and bullets work as separators. Append `(tentative)` for an unconfirmed stay.
 - Use `crashes` as a stay keyword when that better matches the source calendar language, such as `Someone crashes (guest room)`.
 - Use couch, sofa, or floor language for shared-space crashes, such as `Someone crashes on the couch` or `Someone crashes (floor)`. These block whole-house availability, keep every configured room free, and show a generic shared-space note.
 - Use `maybe stay` or `(tentative)` in the title when the stay is not confirmed yet.

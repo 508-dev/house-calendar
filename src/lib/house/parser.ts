@@ -10,6 +10,9 @@ const MAYBE_RE = /\bmaybe\b/;
 const OUT_RE = /\b(out|away)\b/;
 const IN_RE = /\bin\b/;
 const WHOLE_HOUSE_RE = /\b(whole house|house)\b/;
+// A guest label can omit "stays" only with an explicit, delimited scope.
+const WHOLE_HOUSE_SUFFIX_RE =
+  /(?:[\p{Pd}−:：|｜/／,，;；·•・_~→]{1,3} *whole[ _-]house|\( *whole[ _-]house *\))(?: *\( *(tentative|maybe) *\))?$/iu;
 const SHARED_SPACE_RE = /\b(couch|sofa|floor)\b/;
 const NOT_STAYING_SUFFIX_RE =
   /^(.*?)(?:\s*,\s*not staying|\s*\(\s*not staying\s*\))$/i;
@@ -22,16 +25,16 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function canonicalizeTitle(title: string): string {
+function tidyTitle(title: string): string {
   return title
     .trim()
     .replace(/\s+/g, " ")
-    .replace(/\[([^\]]+)\]/g, "($1)")
-    .toLowerCase();
+    .replace(/\[([^\]]+)\]/g, "($1)");
 }
 
 export function normalizeTitle(title: string): string {
-  return canonicalizeTitle(title)
+  return tidyTitle(title)
+    .toLowerCase()
     .replace(/\bstays\b/gi, "stay")
     .replace(/\bcrash(?:es|ing)?\b/gi, "stay");
 }
@@ -610,7 +613,8 @@ export function parseEventTitle(
   }
 
   const config = houseConfigSchema.parse(configInput);
-  const canonicalTitle = canonicalizeTitle(title);
+  const tidy = tidyTitle(title);
+  const canonicalTitle = tidy.toLowerCase();
   const normalizedTitle = normalizeTitle(title);
   const strippedCanonicalTitle = stripTentativeMarkers(canonicalTitle);
   const strippedNormalizedTitle = stripTentativeMarkers(normalizedTitle);
@@ -675,6 +679,24 @@ export function parseEventTitle(
           : undefined,
       personId: explicitMatch.personId ?? personId,
     };
+  }
+
+  const suffix = tidy.match(WHOLE_HOUSE_SUFFIX_RE);
+  if (suffix?.index) {
+    const label = tidy.slice(0, suffix.index).trim();
+    if (/[\p{L}\p{N}]/u.test(label) && !/\bnot staying\b/i.test(label)) {
+      return {
+        rawTitle: title,
+        normalizedTitle,
+        type: "stay",
+        scope: "house",
+        personId,
+        guestName: personId ? undefined : (guestName ?? label),
+        stayStatus: suffix[1] ? "tentative" : inferStayStatus(normalizedTitle),
+        visibility: "private",
+        confidence: 0.9,
+      };
+    }
   }
 
   const templatedPresenceMatch = matchTemplatedPresenceRule(

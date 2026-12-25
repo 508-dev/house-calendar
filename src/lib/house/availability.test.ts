@@ -6,6 +6,33 @@ import { rawCalendarEventSchema } from "./types";
 describe("deriveDailyAvailability", () => {
   const sampleRawEvents = buildSampleRawEvents("2026-04-07");
 
+  test("whole-house shorthand blocks every booked night and hides the guest", () => {
+    const days = deriveDailyAvailability(
+      exampleHouseConfig,
+      [
+        rawCalendarEventSchema.parse({
+          id: "evt-whole-house",
+          title: "Alex Lee parents - whole house",
+          startDate: "2026-04-19",
+          endDate: "2026-04-21",
+          allDay: true,
+        }),
+      ],
+      "2026-04-19",
+      3,
+    );
+
+    expect(days.map((day) => day.status)).toEqual([
+      "unavailable",
+      "unavailable",
+      "available",
+    ]);
+    for (const day of days.slice(0, 2)) {
+      expect(day.rooms.every((room) => room.status === "occupied")).toBeTrue();
+    }
+    expect(JSON.stringify(days)).not.toContain("Alex Lee");
+  });
+
   test("treats the end date as the departure date", () => {
     const days = deriveDailyAvailability(
       exampleHouseConfig,
