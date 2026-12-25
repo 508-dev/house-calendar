@@ -3,6 +3,70 @@ import { parseEventTitle } from "./parser";
 import { exampleHouseConfig } from "./sample-data";
 
 describe("parseEventTitle", () => {
+  test("accepts a whole-house suffix without a stay verb", () => {
+    for (const suffix of [
+      " - whole house",
+      "–Whole House",
+      " — WHOLE HOUSE",
+      " -- whole-house",
+      ":  whole   house",
+      "：whole house",
+      " | whole house",
+      "/whole house",
+      ", whole house",
+      " · whole house",
+      " • whole house",
+      " (whole house)",
+      " [whole house]",
+    ]) {
+      const title = `Alex Lee-Smith's parents${suffix}`;
+      expect(parseEventTitle(title, exampleHouseConfig)).toMatchObject({
+        rawTitle: title,
+        type: "stay",
+        scope: "house",
+        guestName: "Alex Lee-Smith's parents",
+        stayStatus: "confirmed",
+        visibility: "private",
+      });
+    }
+  });
+
+  test("keeps whole-house shorthand tentative when marked", () => {
+    for (const title of [
+      "Alex - whole house (tentative)",
+      "Alex (whole house) [maybe]",
+      "Alex maybe stays — whole house",
+    ]) {
+      expect(parseEventTitle(title, exampleHouseConfig)).toMatchObject({
+        type: "stay",
+        scope: "house",
+        guestName: "Alex",
+        stayStatus: "tentative",
+      });
+    }
+  });
+
+  test("keeps a housemate's whole-house shorthand private", () => {
+    const parsed = parseEventTitle("Michael — whole house", exampleHouseConfig);
+    expect(parsed.personId).toBe("michael");
+    expect(parsed.guestName).toBeUndefined();
+    expect(parsed.scope).toBe("house");
+    expect(parsed.visibility).toBe("private");
+  });
+
+  test("requires a guest and an explicit whole-house suffix", () => {
+    for (const title of [
+      "Whole house",
+      "- whole house",
+      "Clean the whole house",
+      "Alex - house",
+      "Alex - whole house cleaning",
+      "Alex - whole house (not staying)",
+    ]) {
+      expect(parseEventTitle(title, exampleHouseConfig).type).not.toBe("stay");
+    }
+  });
+
   test("parses whole-house stays from explicit rules", () => {
     const parsed = parseEventTitle(
       "Someone stays (whole house)",
